@@ -1,0 +1,10 @@
+#!/bin/sh
+
+case "${1:-}" in
+	start)
+		[ ! -d /var/run/modem-recovery.lock ] || { echo 'recovery already running' >&2; exit 1; }
+		: > /var/run/modem-recovery.trigger
+		/etc/init.d/modem-recovery restart
+		;;
+	*) echo 'usage: modem-recovery-trigger start' >&2; exit 2;;
+esac

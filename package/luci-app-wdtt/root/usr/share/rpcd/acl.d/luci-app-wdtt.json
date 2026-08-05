@@ -1,0 +1,9 @@
+{
+ "luci-app-wdtt": {
+  "description": "WDTT client management",
+  "read": { "ubus": { "service": [ "list" ] }, "uci": [ "wdtt-client" ], "file": {
+   "/var/run/wdtt-client/state": [ "read" ], "/var/run/wdtt-client/stats.json": [ "read" ], "/var/run/wdtt-client/captcha.json": [ "read" ],
+   "/usr/bin/wg": [ "exec" ], "/sbin/logread": [ "exec" ], "/usr/sbin/wdttctl": [ "exec" ] } },
+  "write": { "uci": [ "wdtt-client" ], "file": { "/usr/sbin/wdttctl": [ "exec" ], "/etc/init.d/wdtt-client": [ "exec" ] } }
+ }
+}

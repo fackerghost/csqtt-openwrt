@@ -1,0 +1,17 @@
+{
+ "luci-app-modem-recovery": {
+  "description": "Hardware recovery of a ModemManager interface",
+  "read": {
+   "uci": [ "modem-recovery" ],
+   "file": {
+    "/var/run/modem-recovery/state": [ "read" ],
+    "/var/run/modem-recovery/log": [ "read" ],
+    "/usr/sbin/modem-recovery-trigger": [ "exec" ]
+   }
+  },
+  "write": {
+   "uci": [ "modem-recovery" ],
+   "file": { "/usr/sbin/modem-recovery-trigger": [ "exec" ] }
+  }
+ }
+}

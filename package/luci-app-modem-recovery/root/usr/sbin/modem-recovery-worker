@@ -1,0 +1,103 @@
+#!/bin/sh
+
+IFACE=${1:-modem2}
+PROBE=${2:-1.1.1.1}
+WAIT=${3:-60}
+RUN=/var/run/modem-recovery
+LOCK=$RUN.lock
+
+printf '%s' "$IFACE" | grep -Eq '^[A-Za-z0-9_]{1,15}$' || exit 2
+printf '%s' "$PROBE" | grep -Eq '^[0-9A-Fa-f:.]+$' || exit 2
+case "$WAIT" in *[!0-9]*|'') WAIT=60;; esac
+[ "$WAIT" -ge 20 ] 2>/dev/null || WAIT=20
+[ "$WAIT" -le 120 ] 2>/dev/null || WAIT=120
+
+mkdir "$LOCK" 2>/dev/null || exit 3
+mkdir -p "$RUN"
+cleanup() { rmdir "$LOCK" 2>/dev/null; }
+trap cleanup EXIT INT TERM
+
+state() {
+	printf '%s\n' "$1" > "$RUN/state"
+	printf '%s\n' "$(date '+%Y-%m-%d %H:%M:%S') $1" >> "$RUN/log"
+	logger -t modem-recovery "$1"
+}
+
+state stopping
+ifdown "$IFACE" 2>/dev/null || true
+sleep 3
+
+MODEM=$(mmcli -L 2>/dev/null | sed -n 's|.*\(/org/freedesktop/ModemManager1/Modem/[0-9][0-9]*\).*|\1|p' | head -n 1)
+if [ -z "$MODEM" ]; then
+	state no_modem
+	exit 1
+fi
+
+state resetting
+if ! mmcli -m "$MODEM" --reset >> "$RUN/log" 2>&1; then
+	state reset_failed
+	exit 1
+fi
+
+state waiting_modem
+n=0
+while [ "$n" -lt "$WAIT" ]; do
+	NEW_MODEM=$(mmcli -L 2>/dev/null | sed -n 's|.*\(/org/freedesktop/ModemManager1/Modem/[0-9][0-9]*\).*|\1|p' | head -n 1)
+	if [ -n "$NEW_MODEM" ] && [ "$NEW_MODEM" != "$MODEM" ]; then break; fi
+	n=$((n + 1))
+	sleep 1
+done
+
+if [ -z "$NEW_MODEM" ] || [ "$NEW_MODEM" = "$MODEM" ]; then
+	state modem_timeout
+	exit 1
+fi
+
+state connecting
+ifup "$IFACE"
+n=0
+while [ "$n" -lt "$WAIT" ]; do
+	UP=$(ubus call "network.interface.$IFACE" status 2>/dev/null | jsonfilter -e '@.up')
+	[ "$UP" = true ] && break
+	n=$((n + 1))
+	sleep 1
+done
+
+if [ "$UP" != true ]; then
+	state interface_timeout
+	exit 1
+fi
+
+state checking
+sleep 5
+n=0
+while [ "$n" -lt 5 ]; do
+	ping -c 1 -W 3 "$PROBE" >/dev/null 2>&1 && { state online; exit 0; }
+	n=$((n + 1))
+	sleep 2
+done
+
+# Some MBIM modems reappear correctly after reset but create a stale first
+# bearer. Reconnect it once; never touch DNS, APN, firewall or routes here.
+state reconnecting
+ifdown "$IFACE" 2>/dev/null || true
+sleep 5
+ifup "$IFACE"
+n=0
+while [ "$n" -lt "$WAIT" ]; do
+	UP=$(ubus call "network.interface.$IFACE" status 2>/dev/null | jsonfilter -e '@.up')
+	[ "$UP" = true ] && break
+	n=$((n + 1))
+	sleep 1
+done
+
+state checking
+sleep 5
+n=0
+while [ "$n" -lt 5 ]; do
+	ping -c 1 -W 3 "$PROBE" >/dev/null 2>&1 && { state online; exit 0; }
+	n=$((n + 1))
+	sleep 2
+done
+state connected_no_internet
+exit 1

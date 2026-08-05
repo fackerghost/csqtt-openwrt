@@ -1,0 +1,4 @@
+config modem 'main'
+	option interface 'modem2'
+	option probe_ip '1.1.1.1'
+	option wait_seconds '60'

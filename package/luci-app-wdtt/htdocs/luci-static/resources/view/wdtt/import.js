@@ -1,0 +1,83 @@
+'use strict';
+'require view'; 'require uci'; 'require ui';
+'require wdtt.theme11 as theme';
+
+function decodeLink(value) {
+ var text=(value||'').trim(), prefix='wdtt://';
+ if (text.slice(0,prefix.length).toLowerCase()!==prefix) throw new Error('Ссылка должна начинаться с wdtt://');
+ var raw=text.slice(prefix.length).replace(/\s+/g,''), bin;
+ try { bin=atob(raw); } catch(e) { throw new Error('Некорректный Base64 в WDTT-ссылке'); }
+ var bytes=new Uint8Array(bin.length);
+ for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+ var data;
+ try { data=JSON.parse(new TextDecoder('utf-8').decode(bytes)); } catch(e) { throw new Error('Не удалось разобрать данные WDTT-ссылки'); }
+ if(data.vpn!=='wdtt-in') throw new Error('Ссылка предназначена не для WDTT-клиента');
+ if(!data.ip || !data.dtls || !data.pass || !data.hash) throw new Error('В ссылке отсутствует сервер, порт, пароль или хеш');
+ var port=Number(data.dtls);
+ if(!Number.isInteger(port) || port<1 || port>65535) throw new Error('Некорректный DTLS-порт');
+ return {name:String(data.name||''), peer:(String(data.ip).indexOf(':')>=0?'['+String(data.ip)+']':String(data.ip))+':'+port,
+  password:String(data.pass), hashes:String(data.hash), subscription:String(data.sub||'')};
+}
+
+function extractHashes(value) {
+ var out=[];
+ (value||'').split(/[\s,]+/).forEach(function(item){
+  item=item.trim(); if(!item) return;
+  var m=item.match(/(?:https?:\/\/)?(?:m\.)?vk\.(?:com|ru)\/call\/join\/([^?#/]+)/i);
+  var hash=m?m[1]:item;
+  try { hash=decodeURIComponent(hash); } catch(e) {}
+  if(!/^[A-Za-z0-9_-]{10,}$/.test(hash)) throw new Error('Не удалось получить хеш из: '+item);
+  if(out.indexOf(hash)<0) out.push(hash);
+ });
+ if(!out.length) throw new Error('Вставьте хотя бы одну VK-ссылку или хеш');
+ return out;
+}
+
+return view.extend({
+ load:function(){return uci.load('wdtt-client')},
+ render:function(){
+  var input=E('textarea',{'rows':6,'style':'font-family:monospace','placeholder':'wdtt://…','autocomplete':'off','spellcheck':'false'});
+  var info=E('p',{'style':'opacity:.75'},'Ссылка обрабатывается только в браузере. Пароль будет записан в закрытую конфигурацию UCI и не выводится после импорта.');
+  var button=E('button',{'class':'btn cbi-button cbi-button-action'},'Импортировать');
+  button.addEventListener('click',ui.createHandlerFn(this,function(){
+   var d;
+   try { d=decodeLink(input.value); } catch(e) { ui.addNotification(null,E('p',{},e.message),'error'); return; }
+   button.disabled=true;
+   uci.set('wdtt-client','main','peer',d.peer);
+   uci.set('wdtt-client','main','password',d.password);
+   uci.set('wdtt-client','main','hashes',d.hashes);
+   return uci.save().then(function(){return uci.apply()}).then(function(){
+    input.value='';
+    var count=d.hashes.split(',').filter(function(v){return v.trim()}).length;
+    ui.addNotification(null,E('p',{},'Импортировано: '+(d.name||d.peer)+'; хешей: '+count+'. Настройки сохранены.'),'info');
+   }).catch(function(e){ui.addNotification(null,E('p',{},e.message||String(e)),'error')}).finally(function(){button.disabled=false});
+  }));
+  var vkInput=E('textarea',{'rows':5,'style':'font-family:monospace','placeholder':'https://vk.com/call/join/…\nhttps://vk.com/call/join/…','autocomplete':'off','spellcheck':'false'});
+  var current=(uci.get('wdtt-client','main','hashes')||'').split(',').filter(function(v){return v.trim()});
+  var countText=E('span',{},String(current.length));
+  var vkButton=E('button',{'class':'btn cbi-button cbi-button-action'},'Добавить хеши');
+  vkButton.addEventListener('click',ui.createHandlerFn(this,function(){
+   var added;
+   try { added=extractHashes(vkInput.value); } catch(e) { ui.addNotification(null,E('p',{},e.message),'error'); return; }
+   var all=(uci.get('wdtt-client','main','hashes')||'').split(',').map(function(v){return v.trim()}).filter(Boolean);
+   var before=all.length;
+   added.forEach(function(v){if(all.indexOf(v)<0)all.push(v)});
+   uci.set('wdtt-client','main','hashes',all.join(',')); vkButton.disabled=true;
+   return uci.save().then(function(){return uci.apply()}).then(function(){
+    vkInput.value=''; countText.textContent=String(all.length);
+    ui.addNotification(null,E('p',{},'Добавлено новых хешей: '+(all.length-before)+'. Всего сохранено: '+all.length+'.'),'info');
+   }).catch(function(e){ui.addNotification(null,E('p',{},e.message||String(e)),'error')}).finally(function(){vkButton.disabled=false});
+  }));
+  return E('div',{'class':'wdtt-ui'},[
+   theme.style(), theme.hero('Импорт и VK-хэши','Добавление сервера и ссылок на звонки без ручного разбора параметров.','↧'),
+   E('div',{'class':'wdtt-grid'},[
+    theme.card('Импорт WDTT-ссылки','Адрес сервера, DTLS-порт, пароль и хэши заполнятся автоматически.',[
+     input,info,E('div',{'class':'wdtt-toolbar'},button)
+    ]),
+    theme.card('Добавить ссылки VK','Сохраняется только безопасная часть после /call/join/. Дубликаты пропускаются.',[
+     E('div',{'class':'wdtt-note'},['Сейчас сохранено хэшей: ',countText]),E('div',{'class':'wdtt-spacer'}),vkInput,E('div',{'class':'wdtt-toolbar'},vkButton)
+    ])
+   ]),theme.footer()
+  ]);
+ }, handleSave:null,handleSaveApply:null,handleReset:null
+});

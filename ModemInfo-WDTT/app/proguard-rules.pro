@@ -1,0 +1,3 @@
+-dontwarn org.bouncycastle.**
+-keep class org.bouncycastle.** { *; }
+-keepattributes Signature,InnerClasses,EnclosingMethod

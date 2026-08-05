@@ -1,0 +1,48 @@
+# Local access credentials and machine-specific configuration
+.router-test/
+**/local.properties
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+
+# Android/Gradle generated files
+**/.gradle/
+**/.kotlin/
+**/.idea/
+**/build/
+**/dist/
+
+# Generated OpenWrt packages and release bundles
+bin/
+WDTT-OpenWrt-*/
+Для друга - */
+ModemInfo-WDTT/ModemInfo-WDTT/
+*.apk
+*.ipk
+*.zip
+
+# Original upstream Android checkout used only as a reference. The explicit
+# children avoid colliding with the new ModemInfo-WDTT folder on Windows.
+/Modeminfo/.git/
+/Modeminfo/.gradle/
+/Modeminfo/.kotlin/
+/Modeminfo/.idea/
+/Modeminfo/app/
+/Modeminfo/build/
+/Modeminfo/dist/
+/Modeminfo/gradle/
+/Modeminfo/gradlew
+/Modeminfo/gradlew.bat
+/Modeminfo/*.kts
+/Modeminfo/*.properties
+/Modeminfo/*.md
+
+# Editor and operating-system files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

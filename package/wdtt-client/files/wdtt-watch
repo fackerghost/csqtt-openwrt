@@ -1,0 +1,32 @@
+#!/bin/sh
+IFACE=${1:-wdtt-wg}
+STATE=/var/run/wdtt-client/state
+PODKOP_ACTIVE=/var/run/wdtt-client/podkop.section
+while :; do
+    state=$(cat "$STATE" 2>/dev/null || true)
+    case "$state" in
+        wg_config_ready)
+            printf '%s\n' wg_starting > "$STATE"
+            if /usr/sbin/wdttctl wg-up "$IFACE"; then
+                printf '%s\n' wg_up > "$STATE"
+                logger -t wdtt-client 'WireGuard is up; waiting for handshake'
+            else
+                printf '%s\n' wg_error > "$STATE"; exit 1
+            fi ;;
+        wg_up)
+            enabled=$(uci -q get wdtt-client.main.podkop_integration 2>/dev/null || echo 0)
+            client_enabled=$(uci -q get wdtt-client.main.enabled 2>/dev/null || echo 0)
+            if [ "$enabled" = 1 ] && [ "$client_enabled" = 1 ]; then
+                if [ -s "$PODKOP_ACTIVE" ]; then
+                    /usr/sbin/wdttctl podkop guard >/dev/null 2>&1 || true
+                else
+                    /usr/sbin/wdttctl podkop vpn >/dev/null 2>&1 || true
+                fi
+            elif [ -s "$PODKOP_ACTIVE" ]; then
+                /usr/sbin/wdttctl podkop restore >/dev/null 2>&1 || true
+            fi ;;
+        stopped|error|wg_error)
+            [ -s "$PODKOP_ACTIVE" ] && /usr/sbin/wdttctl podkop restore >/dev/null 2>&1 || true ;;
+    esac
+    sleep 3
+done
