@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 PKG_NAME:=wdtt-client
 PKG_VERSION:=0.3.251
-PKG_RELEASE:=16
+PKG_RELEASE:=17
 PKG_LICENSE:=GPL-3.0-only
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
 include $(INCLUDE_DIR)/package.mk
@@ -37,9 +37,6 @@ endef
 define Package/wdtt-client/postinst
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] && exit 0
-[ -x /lib/netifd/proto/wireguard.sh ] && \
-	! ubus call network get_proto_handlers 2>/dev/null | grep -q '"wireguard"' && \
-	(sleep 2; /etc/init.d/network restart >/dev/null 2>&1) &
 [ "$$(uci -q get wdtt-client.main.enabled 2>/dev/null)" = 1 ] && pidof wdtt-client >/dev/null 2>&1 && \
 	ubus call service signal '{"name":"wdtt-client","instance":"core","signal":15}' >/dev/null 2>&1 || true
 exit 0
