@@ -19,6 +19,7 @@
 # Generated OpenWrt packages and release bundles
 bin/
 WDTT-OpenWrt-*/
+release-v*/
 Для друга - */
 ModemInfo-WDTT/ModemInfo-WDTT/
 *.apk

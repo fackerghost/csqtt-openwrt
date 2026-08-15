@@ -1,6 +1,6 @@
 'use strict';
 'require view'; 'require uci'; 'require ui';
-'require wdtt.theme15 as theme';
+'require wdtt.theme16 as theme';
 
 function decodeLink(value) {
  var text=(value||'').trim(), prefix='wdtt://';

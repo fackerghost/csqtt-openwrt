@@ -1,0 +1,44 @@
+include $(TOPDIR)/rules.mk
+PKG_NAME:=wdtt-client
+PKG_VERSION:=0.3.251
+PKG_RELEASE:=15
+PKG_LICENSE:=GPL-3.0-only
+PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
+include $(INCLUDE_DIR)/package.mk
+
+define Package/wdtt-client
+  SECTION:=net
+  CATEGORY:=Network
+  TITLE:=Universal headless WDTT TURN/WireGuard client
+  URL:=https://github.com/ildarmaga/pwdtt-client
+  DEPENDS:=+wireguard-tools +kmod-wireguard +ca-bundle +jsonfilter
+  PKGARCH:=aarch64_cortex-a53
+  USERID:=wdtt=454:wdtt=454
+endef
+
+define Build/Prepare
+	rm -rf $(PKG_BUILD_DIR); mkdir -p $(PKG_BUILD_DIR)
+	$(CP) ./files/wdtt-client $(PKG_BUILD_DIR)/
+endef
+define Build/Compile
+endef
+define Package/wdtt-client/conffiles
+/etc/config/wdtt-client
+endef
+define Package/wdtt-client/install
+	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/config $(1)/var/run/wdtt-client
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/wdtt-client $(1)/usr/sbin/wdtt-client
+	$(INSTALL_BIN) ./files/wdttctl $(1)/usr/sbin/wdttctl
+	$(INSTALL_BIN) ./files/wdtt-watch $(1)/usr/sbin/wdtt-watch
+	$(INSTALL_BIN) ./files/wdtt-client.init $(1)/etc/init.d/wdtt-client
+	$(INSTALL_CONF) ./files/wdtt-client.config $(1)/etc/config/wdtt-client
+endef
+
+define Package/wdtt-client/postinst
+#!/bin/sh
+[ -n "$${IPKG_INSTROOT}" ] && exit 0
+[ "$$(uci -q get wdtt-client.main.enabled 2>/dev/null)" = 1 ] && pidof wdtt-client >/dev/null 2>&1 && \
+	ubus call service signal '{"name":"wdtt-client","instance":"core","signal":15}' >/dev/null 2>&1 || true
+exit 0
+endef
+$(eval $(call BuildPackage,wdtt-client))

@@ -1,0 +1,42 @@
+include $(TOPDIR)/rules.mk
+
+PKG_NAME:=luci-app-wdtt
+PKG_VERSION:=1.0
+PKG_RELEASE:=16
+PKGARCH:=all
+
+include $(INCLUDE_DIR)/package.mk
+
+define Package/luci-app-wdtt
+  SECTION:=luci
+  CATEGORY:=LuCI
+  SUBMENU:=3. Applications
+  TITLE:=Universal LuCI for WDTT client
+  DEPENDS:=+wdtt-client +luci-base +rpcd
+endef
+
+define Package/luci-app-wdtt/description
+  Hardware-independent browser interface for the WDTT client.
+endef
+
+define Build/Compile
+endef
+
+define Package/luci-app-wdtt/install
+	$(INSTALL_DIR) $(1)/www $(1)/usr/share/luci/menu.d $(1)/usr/share/rpcd/acl.d
+	$(CP) ./htdocs/* $(1)/www/
+	rm -f $(1)/www/luci-static/resources/view/wdtt/router-led.js
+	find $(1)/www -type d -exec chmod 0755 {} \;
+	find $(1)/www -type f -exec chmod 0644 {} \;
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/wdtt/theme.js $(1)/www/luci-static/resources/wdtt/theme16.js
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/wdtt/home.js $(1)/www/luci-static/resources/view/wdtt/home16.js
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/wdtt/podkop.js $(1)/www/luci-static/resources/view/wdtt/podkop16.js
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/wdtt/import.js $(1)/www/luci-static/resources/view/wdtt/import16.js
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/wdtt/settings.js $(1)/www/luci-static/resources/view/wdtt/settings16.js
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/wdtt/captcha.js $(1)/www/luci-static/resources/view/wdtt/captcha16.js
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/wdtt/logs.js $(1)/www/luci-static/resources/view/wdtt/logs16.js
+	$(INSTALL_DATA) ./root/usr/share/luci/menu.d/luci-app-wdtt.json $(1)/usr/share/luci/menu.d/
+	$(INSTALL_DATA) ./root/usr/share/rpcd/acl.d/luci-app-wdtt.json $(1)/usr/share/rpcd/acl.d/
+endef
+
+$(eval $(call BuildPackage,luci-app-wdtt))

@@ -1,7 +1,9 @@
 'use strict';
-'require view'; 'require form';
-'require wdtt.theme15 as theme';
-return view.extend({ render: function() {
+'require view'; 'require form'; 'require uci';
+'require wdtt.theme16 as theme';
+return view.extend({
+ load:function(){return Promise.all([uci.load('network'),uci.load('wdtt-client')]);},
+ render: function() {
  var m=new form.Map('wdtt-client','WDTT VPN','Клиент для уже установленного WDTT-сервера.');
  var s=m.section(form.NamedSection,'main','wdtt','Подключение');
  s.option(form.Flag,'enabled','Включено');
@@ -13,7 +15,12 @@ return view.extend({ render: function() {
  o=s.option(form.ListValue,'captcha_mode','Капча'); o.value('auto','Авто'); o.value('rjs','RJS'); o.value('wv','Только ручная'); o.default='auto';
  o=s.option(form.ListValue,'obfs','RTP-маскировка'); o.value('audio','Audio'); o.value('video','Video'); o.default='audio';
  o=s.option(form.Value,'mtu','MTU'); o.datatype='range(1280,1500)'; o.default='1380';
- s.option(form.Value,'wan_interface','WAN-интерфейс').default='wan';
+ o=s.option(form.ListValue,'wan_interface','Исходящий интерфейс','Через этот интерфейс WDTT подключается к серверу. Можно выбрать обычный WAN, мобильный модем или другой настроенный uplink.');
+ var selected=uci.get('wdtt-client','main','wan_interface')||'wan',seen={};
+ function addUplink(name,label){if(!name||seen[name]||name==='loopback'||name==='wdtt_wg')return;seen[name]=true;o.value(name,label||name);}
+ addUplink('wan','WAN · wan');
+ uci.sections('network','interface',function(n){var name=n['.name'],proto=n.proto||'интерфейс';if(/^[A-Za-z0-9_]+$/.test(name||''))addUplink(name,name+' · '+proto);});
+ addUplink(selected,selected+' · текущий'); o.default='wan'; o.rmempty=false;
  s.option(form.Value,'dns_server','DNS только для WDTT','auto — первый DNS, полученный WAN-интерфейсом; настройки DNS роутера не меняются.').default='auto';
  s.option(form.Value,'lan_zone','LAN-зона firewall').default='lan';
  s.option(form.Value,'wg_iface','Имя WireGuard').default='wdtt-wg';
@@ -27,9 +34,9 @@ return view.extend({ render: function() {
  o=l.taboption('led',form.Value,'led_blue','Синий канал LED'); o.default='blue:status';
  o=l.taboption('button',form.Flag,'button_toggle','Кнопка включает и выключает WDTT','Одно нажатие переключает WDTT. Защита от повторного запуска не допускает двойного переключения.'); o.default='1'; o.rmempty=false;
  return Promise.resolve(m.render()).then(function(formNode){return E('div',{'class':'wdtt-ui'},[
-  theme.style(),theme.hero('Настройки WDTT','Параметры сервера, TURN-транспорта и локального WireGuard. DNS роутера здесь не изменяется.','⚙'),
+  theme.style(),theme.hero('Настройки WDTT','Параметры сервера, исходящего интерфейса, TURN-транспорта и локального WireGuard. DNS роутера здесь не изменяется.','⚙'),
   E('div',{'class':'wdtt-grid-3'},[
-   theme.card('Рекомендуемый режим','Оптимальный баланс для WH3000 Pro.',[E('div',{'class':'wdtt-big','style':'color:#22c55e'},'9 воркеров'),E('div',{'class':'wdtt-label'},'Audio · MTU 1380')]),
+   theme.card('Исходящий интерфейс','WDTT может работать через WAN или мобильный модем.',[E('div',{'class':'wdtt-big','style':'color:#22c55e'},selected),E('div',{'class':'wdtt-label'},'Выбирается ниже в настройках')]),
    theme.card('VK-хэши','Добавляются только на главной странице.',E('a',{'href':L.url('admin/services/wdtt/home'),'class':'btn'},'+ Добавить ссылку VK')),
    theme.card('Безопасность DNS','Резолвер используется только процессом WDTT.',E('div',{'class':'wdtt-note'},'Системный DNS OpenWrt остаётся без изменений.'))
   ]),
