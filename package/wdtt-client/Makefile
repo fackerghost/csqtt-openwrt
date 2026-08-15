@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 PKG_NAME:=wdtt-client
 PKG_VERSION:=0.3.251
-PKG_RELEASE:=9
+PKG_RELEASE:=14
 PKG_LICENSE:=GPL-3.0-only
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
 include $(INCLUDE_DIR)/package.mk
@@ -45,6 +45,8 @@ define Package/wdtt-client/postinst
 /usr/sbin/wdtt-button-setup install >/dev/null 2>&1 || true
 /etc/init.d/wdtt-led enable >/dev/null 2>&1 || true
 /etc/init.d/wdtt-led restart >/dev/null 2>&1 || true
+[ "$$(uci -q get wdtt-client.main.enabled 2>/dev/null)" = 1 ] && pidof wdtt-client >/dev/null 2>&1 && \
+	ubus call service signal '{"name":"wdtt-client","instance":"core","signal":15}' >/dev/null 2>&1 || true
 exit 0
 endef
 $(eval $(call BuildPackage,wdtt-client))

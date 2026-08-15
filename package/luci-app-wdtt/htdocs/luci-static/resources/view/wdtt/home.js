@@ -57,11 +57,13 @@ function ledInfo(text) {
  var v=modes[values.mode]||['Ожидание данных','#94a3b8'];
  return {text:v[0],color:v[1]};
 }
-function metric(label, value, sub, accent) {
+function metric(label, value, sub, accent, id) {
+ var valueAttrs={'class':'wdtt-metric-value','style':accent?'color:'+accent:''}, subAttrs={'class':'wdtt-metric-sub'};
+ if(id){valueAttrs.id=id+'-value';subAttrs.id=id+'-sub'}
  return E('div',{'class':'wdtt-metric'},[
   E('div',{'class':'wdtt-metric-label'},label),
-  E('div',{'class':'wdtt-metric-value','style':accent?'color:'+accent:''},value),
-  E('div',{'class':'wdtt-metric-sub'},sub||'')
+  E('div',valueAttrs,value),
+  E('div',subAttrs,sub||'')
  ]);
 }
 return view.extend({
@@ -69,8 +71,8 @@ return view.extend({
   return uci.load('wdtt-client').then(function(){
    var iface=(uci.get('wdtt-client','main','wg_iface')||'wdtt-wg').replace(/-/g,'_');
    return Promise.all([
-    fs.read('/var/run/wdtt-client/state').catch(function(){return 'stopped'}),
-    fs.read('/var/run/wdtt-client/stats.json').catch(function(){return '{}'}),
+    fs.read('/tmp/run/wdtt-client/state').catch(function(){return 'stopped'}),
+    fs.read('/tmp/run/wdtt-client/stats.json').catch(function(){return '{}'}),
     fs.exec('/usr/bin/wg',['show',iface,'latest-handshakes']).catch(function(){return {stdout:''}}),
     fs.exec('/usr/sbin/wdttctl',['autostart','status']).catch(function(){return {stdout:'0'}}),
     fs.read('/tmp/run/wdtt-client/led.state').catch(function(){return ''})
@@ -116,6 +118,13 @@ return view.extend({
     ui.addNotification(null,E('p',{},v?'Автозапуск WDTT включён.':'Автозапуск WDTT выключен.'),'info');
    }).catch(function(e){el.checked=!v;autoText.textContent=!v?'Включён':'Выключен';ui.addNotification(null,E('p',{},e.message||String(e)),'error')}).finally(function(){el.disabled=false});
   });
+  var toggleButton=E('button',{'id':'wdtt-toggle','class':'btn cbi-button '+(isRunning?'cbi-button-negative':'cbi-button-positive')},isRunning?'Отключить':'Подключить');
+  toggleButton.addEventListener('click',ui.createHandlerFn(this,function(ev){
+   var button=ev.currentTarget;button.disabled=true;
+   return fs.read('/tmp/run/wdtt-client/state').catch(function(){return 'stopped'}).then(function(current){
+    return fs.exec('/usr/sbin/wdttctl',[(current||'stopped').trim()!=='stopped'?'stop':'start']);
+   }).then(function(){window.setTimeout(function(){location.reload()},700)}).catch(function(e){button.disabled=false;ui.addNotification(null,E('p',{},e.message||String(e)),'error')});
+  }));
   var root=E('div',{'class':'wdtt-page'},[
    E('style',{},'.wdtt-page{--card:rgba(24,32,46,.9);--line:rgba(148,163,184,.14);--muted:#94a3b8}.wdtt-hero{padding:24px;border-radius:18px;background:linear-gradient(135deg,#0f172a,#172554 58%,#164e63);color:#fff;box-shadow:0 14px 35px rgba(15,23,42,.22);margin-bottom:16px}.wdtt-hero-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}.wdtt-title{font-size:27px;font-weight:750;letter-spacing:-.5px}.wdtt-sub{opacity:.7;margin-top:5px}.wdtt-badge{display:inline-flex;align-items:center;gap:8px;padding:8px 13px;border-radius:999px;background:rgba(255,255,255,.1);font-weight:650}.wdtt-dot{width:9px;height:9px;border-radius:50%;box-shadow:0 0 14px currentColor}.wdtt-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px}.wdtt-actions .btn{border-radius:9px;padding:8px 14px}.wdtt-welcome{color:#f8fafc;background:linear-gradient(135deg,rgba(37,99,235,.18),rgba(8,145,178,.12));border:1px solid rgba(96,165,250,.28);border-radius:14px;padding:20px;margin-bottom:14px}.wdtt-welcome h3{margin:0 0 6px;font-size:19px}.wdtt-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:15px 0}.wdtt-step{padding:10px;border-radius:9px;background:rgba(15,23,42,.42);color:#cbd5e1;font-size:12px}.wdtt-step b{display:block;color:#93c5fd;margin-bottom:3px}.wdtt-grid{display:grid;grid-template-columns:repeat(4,minmax(150px,1fr));gap:12px}.wdtt-metric,.wdtt-panel{color:#f8fafc;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 5px 18px rgba(0,0,0,.13)}.wdtt-metric{padding:17px}.wdtt-metric-label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.055em}.wdtt-metric-value{font-size:23px;font-weight:730;margin:7px 0 4px}.wdtt-metric-sub{color:var(--muted);font-size:12px;min-height:18px}.wdtt-panels{display:grid;grid-template-columns:1.35fr 1fr;gap:12px;margin-top:12px}.wdtt-panel{padding:18px}.wdtt-panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}.wdtt-panel-title{font-size:17px;font-weight:700}.wdtt-row{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}.wdtt-row:last-child{border:0}.wdtt-row span:first-child{color:var(--muted)}.wdtt-hashes{display:flex;gap:7px;flex-wrap:wrap}.wdtt-chip{font-family:monospace;font-size:12px;padding:5px 8px;border-radius:7px;background:rgba(59,130,246,.14);color:#93c5fd}.wdtt-switch{display:flex;align-items:center;gap:9px;cursor:pointer}.wdtt-switch input{width:36px;height:19px}.wdtt-progress{height:7px;border-radius:8px;background:rgba(100,116,139,.2);overflow:hidden;margin-top:9px}.wdtt-progress i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#3b82f6,#22c55e)}.wdtt-podkop{margin-top:14px;padding:22px;color:#f8fafc;border-radius:18px;background:linear-gradient(135deg,#24113f,#312e81 58%,#4338ca);border:1px solid rgba(196,181,253,.22);box-shadow:0 12px 28px rgba(49,46,129,.22)}.wdtt-podkop-top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}.wdtt-podkop-title{font-size:21px;font-weight:750}.wdtt-podkop-sub{color:#c4b5fd;margin-top:4px}.wdtt-podkop-grid{display:grid;grid-template-columns:repeat(4,minmax(150px,1fr));gap:10px;margin-top:17px}.wdtt-podkop-item{padding:13px;border-radius:11px;background:rgba(15,23,42,.32);border:1px solid rgba(221,214,254,.12)}.wdtt-podkop-label{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#c4b5fd;margin-bottom:7px}.wdtt-podkop-value{font-weight:700}.wdtt-podkop select{width:100%;color:#111827}.wdtt-podkop-note{margin-top:13px;padding:10px 12px;border-radius:10px;background:rgba(15,23,42,.28);color:#ddd6fe;font-size:12px}.wdtt-developer{text-align:center;color:var(--muted);font-size:12px;padding:18px 8px 4px}.wdtt-developer a{color:#93c5fd;text-decoration:none}@media(max-width:900px){.wdtt-grid{grid-template-columns:repeat(2,1fr)}.wdtt-panels{grid-template-columns:1fr}.wdtt-steps{grid-template-columns:repeat(2,1fr)}.wdtt-podkop-grid{grid-template-columns:repeat(2,1fr)}}@media(max-width:520px){.wdtt-grid,.wdtt-steps,.wdtt-podkop-grid{grid-template-columns:1fr}.wdtt-hero,.wdtt-podkop{padding:19px}}'),
    E('div',{'class':'wdtt-welcome','style':needsSetup?'':'display:none'},[
@@ -135,24 +144,24 @@ return view.extend({
      E('div',{'class':'wdtt-badge'},[E('i',{'id':'wdtt-dot','class':'wdtt-dot'}),E('span',{'id':'wdtt-status'})])
     ]),
     E('div',{'class':'wdtt-actions'},[
-     E('button',{'id':'wdtt-toggle','class':'btn cbi-button '+(isRunning?'cbi-button-negative':'cbi-button-positive'),'click':ui.createHandlerFn(this,function(ev){ev.currentTarget.disabled=true;return fs.exec('/usr/sbin/wdttctl',[isRunning?'stop':'start']).then(function(){location.reload()})})},isRunning?'Отключить':'Подключить'),
+     toggleButton,
      E('button',{'class':'btn cbi-button cbi-button-action','click':ui.createHandlerFn(this,function(ev){ev.currentTarget.disabled=true;return fs.exec('/usr/sbin/wdttctl',['restart']).then(function(){window.setTimeout(function(){location.reload()},900)})})},'↻ Перезапустить WDTT'),
      E('button',{'class':'btn','click':ui.createHandlerFn(this,this.addHash)},'+ Добавить ссылку VK')
     ])
    ]),
    E('div',{'class':'wdtt-grid'},[
-    metric('TURN-воркеры',String(stats.workers||0)+' / '+configured,'активно / настроено',(stats.workers||0)>0?'#16a34a':'#ef4444'),
-    metric('Трафик',bytes((stats.rx||0)+(stats.tx||0)),'↓ '+bytes(stats.rx)+'  ·  ↑ '+bytes(stats.tx)),
-    metric('Задержка TURN',(stats.turn_rtt_ms?Number(stats.turn_rtt_ms).toFixed(0):'—')+' мс','до relay-сервера'),
-    metric('WireGuard',hs?duration(Date.now()/1000-hs):'нет handshake',hs?'последний handshake':'соединение не подтверждено',hs?'#16a34a':'#f59e0b')
+    metric('TURN-воркеры',String(stats.workers||0)+' / '+configured,'активно / настроено',(stats.workers||0)>0?'#16a34a':'#ef4444','wdtt-workers'),
+    metric('Трафик',bytes((stats.rx||0)+(stats.tx||0)),'↓ '+bytes(stats.rx)+'  ·  ↑ '+bytes(stats.tx),null,'wdtt-traffic'),
+    metric('Задержка TURN',(stats.turn_rtt_ms?Number(stats.turn_rtt_ms).toFixed(0):'—')+' мс','до relay-сервера',null,'wdtt-rtt'),
+    metric('WireGuard',hs?duration(Date.now()/1000-hs):'нет handshake',hs?'последний handshake':'соединение не подтверждено',hs?'#16a34a':'#f59e0b','wdtt-wg')
    ]),
    E('div',{'class':'wdtt-panels'},[
     E('div',{'class':'wdtt-panel'},[
      E('div',{'class':'wdtt-panel-head'},[E('div',{'class':'wdtt-panel-title'},'Состояние туннеля'),E('span',{'style':'color:var(--muted);font-size:12px'},'обновление каждые 3 сек')]),
-     E('div',{'class':'wdtt-row'},[E('span',{},'DTLS handshake'),E('strong',{},stats.dtls_ms?Number(stats.dtls_ms).toFixed(0)+' мс':'—')]),
+     E('div',{'class':'wdtt-row'},[E('span',{},'DTLS handshake'),E('strong',{'id':'wdtt-dtls'},stats.dtls_ms?Number(stats.dtls_ms).toFixed(0)+' мс':'—')]),
      E('div',{'class':'wdtt-row'},[E('span',{},'RTP-маскировка'),E('strong',{},uci.get('wdtt-client','main','obfs')||'audio')]),
      E('div',{'class':'wdtt-row'},[E('span',{},'MTU WireGuard'),E('strong',{},uci.get('wdtt-client','main','mtu')||'1380')]),
-     E('div',{'class':'wdtt-row'},[E('span',{},'Индикатор роутера'),E('strong',{'style':'color:'+led.color},led.text)]),
+     E('div',{'class':'wdtt-row'},[E('span',{},'Индикатор роутера'),E('strong',{'id':'wdtt-led','style':'color:'+led.color},led.text)]),
      E('div',{'class':'wdtt-row'},[E('span',{},'Автозапуск после перезагрузки'),E('label',{'class':'wdtt-switch'},[
       autoInput,autoText
      ])])
@@ -165,14 +174,33 @@ return view.extend({
      E('div',{'class':'wdtt-hashes'},allHashes.length?allHashes.map(function(h,i){return E('span',{'class':'wdtt-chip','title':h},'#'+(i+1)+' '+h.slice(0,7)+'…')}):[E('span',{'style':'color:var(--muted)'},'Хэши ещё не добавлены')])
     ])
    ]),
-   E('div',{'class':'wdtt-developer'},['WDTT LuCI v1.0-r14 · Разработчик: Jordan_Dias · ',E('a',{'href':'https://t.me/Jordan_Dias','target':'_blank','rel':'noreferrer'},'Telegram разработчика')])
+   E('div',{'class':'wdtt-developer'},['WDTT LuCI v1.0-r15 · Разработчик: Jordan_Dias · ',E('a',{'href':'https://t.me/Jordan_Dias','target':'_blank','rel':'noreferrer'},'Telegram разработчика')])
   ]);
 
   function paint(s, st, stamp){var x=stateInfo(st,stamp);s.textContent=x.text;s.previousSibling.style.background=x.color;s.previousSibling.style.color=x.color}
-  paint(root.querySelector('#wdtt-status'),state,hs);
+  function paintLive(st,liveStats,stamp,ledRaw){
+   var running=(st||'stopped').trim()!=='stopped',ls=running?(liveStats||{}):{},indicator=ledInfo(ledRaw),el;
+   paint(root.querySelector('#wdtt-status'),st,stamp);
+   toggleButton.textContent=running?'Отключить':'Подключить';
+   toggleButton.className='btn cbi-button '+(running?'cbi-button-negative':'cbi-button-positive');
+   el=root.querySelector('#wdtt-workers-value');el.textContent=String(ls.workers||0)+' / '+configured;el.style.color=(ls.workers||0)>0?'#16a34a':'#ef4444';
+   root.querySelector('#wdtt-traffic-value').textContent=bytes((ls.rx||0)+(ls.tx||0));
+   root.querySelector('#wdtt-traffic-sub').textContent='↓ '+bytes(ls.rx)+'  ·  ↑ '+bytes(ls.tx);
+   root.querySelector('#wdtt-rtt-value').textContent=(ls.turn_rtt_ms?Number(ls.turn_rtt_ms).toFixed(0):'—')+' мс';
+   el=root.querySelector('#wdtt-wg-value');el.textContent=stamp?duration(Date.now()/1000-stamp):'нет handshake';el.style.color=stamp?'#16a34a':'#f59e0b';
+   root.querySelector('#wdtt-wg-sub').textContent=stamp?'последний handshake':'соединение не подтверждено';
+   root.querySelector('#wdtt-dtls').textContent=ls.dtls_ms?Number(ls.dtls_ms).toFixed(0)+' мс':'—';
+   el=root.querySelector('#wdtt-led');el.textContent=indicator.text;el.style.color=indicator.color;
+  }
+  paintLive(state,stats,hs,data[4]);
   poll.add(function(){
    var iface=(uci.get('wdtt-client','main','wg_iface')||'wdtt-wg').replace(/-/g,'_');
-   return Promise.all([fs.read('/var/run/wdtt-client/state').catch(function(){return 'stopped'}),fs.exec('/usr/bin/wg',['show',iface,'latest-handshakes']).catch(function(){return {stdout:''}})]).then(function(r){paint(root.querySelector('#wdtt-status'),r[0],latestHandshake(r[1].stdout))});
+   return Promise.all([
+    fs.read('/tmp/run/wdtt-client/state').catch(function(){return 'stopped'}),
+    fs.read('/tmp/run/wdtt-client/stats.json').catch(function(){return '{}'}),
+    fs.exec('/usr/bin/wg',['show',iface,'latest-handshakes']).catch(function(){return {stdout:''}}),
+    fs.read('/tmp/run/wdtt-client/led.state').catch(function(){return ''})
+   ]).then(function(r){var live={};try{live=JSON.parse(r[1]||'{}')}catch(e){}paintLive(r[0],live,latestHandshake(r[2].stdout),r[3])});
   },3);
   return root;
  },

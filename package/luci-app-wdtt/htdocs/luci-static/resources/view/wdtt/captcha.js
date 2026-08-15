@@ -2,12 +2,12 @@
 'require view';
 'require fs';
 'require ui';
-'require wdtt.theme14 as theme';
+'require wdtt.theme15 as theme';
 
 return view.extend({
  load:function(){return Promise.all([
-  fs.read('/var/run/wdtt-client/captcha.json').catch(function(){return '{}'}),
-  fs.read('/var/run/wdtt-client/state').catch(function(){return 'stopped'})
+  fs.read('/tmp/run/wdtt-client/captcha.json').catch(function(){return '{}'}),
+  fs.read('/tmp/run/wdtt-client/state').catch(function(){return 'stopped'})
  ])},
  render:function(data){
   var d={}; try{d=JSON.parse(data[0])}catch(e){}

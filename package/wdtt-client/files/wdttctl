@@ -15,6 +15,31 @@ podkop_state() { mkdir -p "$RUN"; printf '%s\n' "$1" > "$PODKOP_STATE"; }
 podkop_installed() { [ -x /etc/init.d/podkop ] && $UCI -q get podkop.settings >/dev/null 2>&1; }
 podkop_section_ok() { [ "$($UCI -q get "podkop.$1" 2>/dev/null)" = section ]; }
 podkop_device() { config_load wdtt-client; config_get raw main wg_iface wdtt-wg; ifname "$raw"; }
+wg_route_mode() {
+    local desired=${1:-1} dev sec current allowed prefix family
+    [ "$desired" = 0 ] || [ "$desired" = 1 ] || return 1
+    dev=$(podkop_device); sec="${dev}_peer"
+    [ "$($UCI -q get "network.$sec")" = "wireguard_$dev" ] || return 0
+    current=$($UCI -q get "network.$sec.route_allowed_ips" 2>/dev/null || echo 1)
+    if [ "$current" != "$desired" ]; then
+        $UCI set "network.$sec.route_allowed_ips=$desired"
+        $UCI commit network
+    fi
+    ip link show dev "$dev" >/dev/null 2>&1 || return 0
+    allowed=$($UCI -q get "network.$sec.allowed_ips" 2>/dev/null || true)
+    for prefix in $allowed; do
+        case "$prefix" in
+            *:*) family=-6;;
+            *.*) family=-4;;
+            *) continue;;
+        esac
+        if [ "$desired" = 0 ]; then
+            while ip "$family" route del "$prefix" dev "$dev" 2>/dev/null; do :; done
+        else
+            ip "$family" route replace "$prefix" dev "$dev" proto static scope link 2>/dev/null || return 1
+        fi
+    done
+}
 podkop_table() { nft list tables 2>/dev/null | awk '$1=="table" && $2=="inet" && tolower($3) ~ /podkop/ { print $3; exit }' | grep -E '^[A-Za-z0-9_]+$'; }
 podkop_fresh_handshake() {
     local dev latest now
@@ -33,6 +58,14 @@ podkop_guard() {
     uid=$(id -u wdtt 2>/dev/null) || return 1
     nft insert rule inet "$table" mangle_output meta skuid "$uid" counter return comment 'wdtt-loop-guard'
 }
+podkop_wait_singbox() {
+    local n=0
+    while [ "$n" -lt 45 ]; do
+        pidof sing-box >/dev/null 2>&1 && return 0
+        n=$((n+1)); sleep 2
+    done
+    return 1
+}
 podkop_lock() { mkdir -p /var/lock; mkdir "$PODKOP_LOCK" 2>/dev/null; }
 podkop_unlock() { rmdir "$PODKOP_LOCK" 2>/dev/null || true; }
 podkop_vpn() {
@@ -42,6 +75,7 @@ podkop_vpn() {
     config_get section main podkop_section main; section=$(safe_section "$section"); podkop_section_ok "$section" || { podkop_state error; return 1; }
     dev=$(podkop_device); ip link show dev "$dev" >/dev/null 2>&1 || { podkop_state waiting; return 1; }
     podkop_fresh_handshake || { podkop_state waiting; return 1; }
+    wg_route_mode 0 || { podkop_state error; logger -t wdtt-client 'Podkop integration: failed to disable the WDTT default route'; return 1; }
     [ "$($UCI -q get "podkop.$section.connection_type")" = vpn ] && [ "$($UCI -q get "podkop.$section.interface")" = "$dev" ] && {
         podkop_guard || true; podkop_state vpn; return 0;
     }
@@ -51,7 +85,7 @@ podkop_vpn() {
     $UCI set "podkop.$section.interface=$dev"
     $UCI commit podkop
     printf '%s\n' "$section" > "$PODKOP_ACTIVE"
-    if /etc/init.d/podkop restart >/dev/null 2>&1; then
+    if /etc/init.d/podkop restart >/dev/null 2>&1 && podkop_wait_singbox; then
         podkop_guard || logger -t wdtt-client 'Podkop loop guard could not be installed'
         rm -f "$PODKOP_VPN_IP_CACHE"; podkop_state vpn; logger -t wdtt-client "Podkop switched to VPN via $dev ($section)"
         podkop_unlock; return 0
@@ -68,7 +102,7 @@ podkop_proxy() {
     podkop_lock || return 0
     podkop_state returning_proxy
     $UCI set "podkop.$section.connection_type=proxy"; $UCI -q delete "podkop.$section.interface" 2>/dev/null || true; $UCI commit podkop
-    if /etc/init.d/podkop restart >/dev/null 2>&1; then
+    if /etc/init.d/podkop restart >/dev/null 2>&1 && podkop_wait_singbox; then
         podkop_guard || true; rm -f "$PODKOP_ACTIVE" "$PODKOP_VPN_IP_CACHE"; podkop_state proxy; podkop_unlock
         logger -t wdtt-client "Podkop returned to Proxy ($section)"; return 0
     fi
@@ -113,8 +147,38 @@ podkop_status() {
     [ -n "$state" ] || { [ "$enabled" -eq 1 ] && state=waiting || state=disabled; }
     printf 'enabled=%s\ninstalled=%s\nsection=%s\niface=%s\ndevice=%s\nstate=%s\nmode=%s\nguard=%s\nguard_packets=%s\nguard_bytes=%s\nsections=%s\npodkop_running=%s\nsingbox_running=%s\nsingbox_pid=%s\nmodem_ip=%s\nvpn_ip=%s\n' "$enabled" "$installed" "$section" "$raw" "$dev" "$state" "$mode" "$guard" "${guard_packets:-0}" "${guard_bytes:-0}" "$list" "$podkop_running" "$singbox_running" "$singbox_pid" "$modem_ip" "$vpn_ip"
 }
-podkop_enable() { $UCI set wdtt-client.main.podkop_integration=1; $UCI commit wdtt-client; podkop_state waiting; podkop_fresh_handshake && podkop_vpn || true; }
-podkop_disable() { $UCI set wdtt-client.main.podkop_integration=0; $UCI commit wdtt-client; podkop_proxy || true; podkop_state disabled; }
+podkop_enable() { $UCI set wdtt-client.main.podkop_integration=1; $UCI commit wdtt-client; wg_route_mode 0 || true; podkop_state waiting; podkop_fresh_handshake && podkop_vpn || true; }
+podkop_disable() { $UCI set wdtt-client.main.podkop_integration=0; $UCI commit wdtt-client; podkop_proxy || true; wg_route_mode 1 || true; podkop_state disabled; }
+podkop_boot_sync() {
+    local enabled state autostart=0 section n=0
+    ls /etc/rc.d/S*wdtt-client >/dev/null 2>&1 && autostart=1
+    if [ "$autostart" -eq 0 ] && ! pidof wdtt-client >/dev/null 2>&1; then
+        $UCI set wdtt-client.main.enabled=0
+        $UCI commit wdtt-client
+        mkdir -p "$RUN"
+        printf '%s\n' stopped > "$RUN/state"
+        chown wdtt:wdtt "$RUN/state" 2>/dev/null || true
+        chmod 0644 "$RUN/state"
+    fi
+    config_load wdtt-client; config_get_bool enabled main podkop_integration 0
+    [ "$enabled" -eq 1 ] || return 0
+    state=$(cat "$RUN/state" 2>/dev/null || echo stopped)
+    if [ "$state" = wg_up ] && podkop_fresh_handshake; then
+        podkop_vpn || true
+    else
+        config_get section main podkop_section main; section=$(safe_section "$section")
+        if podkop_section_ok "$section"; then
+            $UCI set "podkop.$section.connection_type=proxy"
+            $UCI -q delete "podkop.$section.interface" 2>/dev/null || true
+            $UCI commit podkop
+        fi
+        while [ "$n" -lt 60 ]; do
+            ip -4 route show default | grep -q '^default ' && ping -c 1 -W 2 1.1.1.1 >/dev/null 2>&1 && break
+            n=$((n+1)); sleep 2
+        done
+        podkop_proxy || true
+    fi
+}
 podkop_set_section() {
     local section
     section=$(safe_section "${1:-}"); podkop_section_ok "$section" || die 'Podkop section not found'
@@ -123,10 +187,10 @@ podkop_set_section() {
 }
 podkop_cmd() {
     case "${1:-status}" in
-        status) podkop_status;; enable|on|1) podkop_enable;; disable|off|0) podkop_disable;;
+        status) podkop_status;; enable|on|1) podkop_enable;; disable|off|0) podkop_disable;; boot-sync) podkop_boot_sync;;
         section) shift; podkop_set_section "$@";; vpn) podkop_vpn;; proxy) podkop_proxy;; restore) podkop_restore;; guard) podkop_guard;;
         ip) podkop_external_ip "${2:-modem}" "$([ "${3:-}" = refresh ] && echo 1 || echo 0)";;
-        *) die 'podkop status|enable|disable|section NAME|vpn|proxy|restore|guard|ip modem|vpn [refresh]' ;;
+        *) die 'podkop status|enable|disable|boot-sync|section NAME|vpn|proxy|restore|guard|ip modem|vpn [refresh]' ;;
     esac
 }
 
@@ -141,13 +205,14 @@ wg_up() {
         case "$section:$key" in i:PrivateKey) priv=$val;; i:Address) addr=$val;; p:PublicKey) [ -z "$pub" ] && pub=$val;; p:PresharedKey) psk=$val;; p:AllowedIPs) allowed=$val;; p:PersistentKeepalive) keep=$val;; esac
     done < "$conf"
     [ -n "$priv" ] && [ -n "$pub" ] || die 'invalid WG config from server'
-    config_load wdtt-client; config_get listen main listen 127.0.0.1:9000; config_get mtu main mtu 1380; config_get lan_zone main lan_zone lan
+    config_load wdtt-client; config_get listen main listen 127.0.0.1:9000; config_get mtu main mtu 1380; config_get lan_zone main lan_zone lan; config_get_bool podkop_enabled main podkop_integration 0
     port=${listen##*:}; sec="${iface}_peer"
     $UCI -q delete "network.$iface" 2>/dev/null || true; $UCI -q delete "network.$sec" 2>/dev/null || true
     $UCI set "network.$iface=interface"; $UCI set "network.$iface.proto=wireguard"; $UCI set "network.$iface.private_key=$priv"; $UCI set "network.$iface.mtu=$mtu"
     oldIFS=$IFS; IFS=','; for v in $addr; do $UCI add_list "network.$iface.addresses=$(printf '%s' "$v" | xargs)"; done; IFS=$oldIFS
     $UCI set "network.$sec=wireguard_$iface"; $UCI set "network.$sec.public_key=$pub"; [ -n "$psk" ] && $UCI set "network.$sec.preshared_key=$psk"
-    $UCI set "network.$sec.endpoint_host=127.0.0.1"; $UCI set "network.$sec.endpoint_port=$port"; $UCI set "network.$sec.route_allowed_ips=1"
+    $UCI set "network.$sec.endpoint_host=127.0.0.1"; $UCI set "network.$sec.endpoint_port=$port"
+    [ "$podkop_enabled" -eq 1 ] && $UCI set "network.$sec.route_allowed_ips=0" || $UCI set "network.$sec.route_allowed_ips=1"
     [ -n "$keep" ] && $UCI set "network.$sec.persistent_keepalive=$keep"
     IFS=','; for v in ${allowed:-0.0.0.0/0}; do $UCI add_list "network.$sec.allowed_ips=$(printf '%s' "$v" | xargs)"; done; IFS=$oldIFS
     $UCI commit network

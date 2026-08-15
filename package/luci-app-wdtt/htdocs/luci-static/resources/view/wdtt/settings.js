@@ -1,6 +1,6 @@
 'use strict';
 'require view'; 'require form';
-'require wdtt.theme14 as theme';
+'require wdtt.theme15 as theme';
 return view.extend({ render: function() {
  var m=new form.Map('wdtt-client','WDTT VPN','Клиент для уже установленного WDTT-сервера.');
  var s=m.section(form.NamedSection,'main','wdtt','Подключение');
