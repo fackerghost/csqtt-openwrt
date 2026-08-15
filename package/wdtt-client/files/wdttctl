@@ -15,6 +15,19 @@ podkop_state() { mkdir -p "$RUN"; printf '%s\n' "$1" > "$PODKOP_STATE"; }
 podkop_installed() { [ -x /etc/init.d/podkop ] && $UCI -q get podkop.settings >/dev/null 2>&1; }
 podkop_section_ok() { [ "$($UCI -q get "podkop.$1" 2>/dev/null)" = section ]; }
 podkop_device() { config_load wdtt-client; config_get raw main wg_iface wdtt-wg; ifname "$raw"; }
+wireguard_proto_ready() { ubus call network get_proto_handlers 2>/dev/null | grep -q '"wireguard"'; }
+ensure_wireguard_proto() {
+    local n=0
+    wireguard_proto_ready && return 0
+    [ -x /lib/netifd/proto/wireguard.sh ] || die 'WireGuard protocol support is not installed'
+    logger -t wdtt-client 'Registering WireGuard protocol in netifd'
+    /etc/init.d/network restart >/dev/null 2>&1 || die 'Could not restart network service'
+    while [ "$n" -lt 30 ]; do
+        wireguard_proto_ready && ip -4 route show default | grep -q '^default ' && return 0
+        n=$((n+1)); sleep 1
+    done
+    die 'WireGuard protocol was not registered by netifd'
+}
 wg_route_mode() {
     local desired=${1:-1} dev sec current allowed prefix family
     [ "$desired" = 0 ] || [ "$desired" = 1 ] || return 1
@@ -235,9 +248,9 @@ wg_up() {
 }
 wg_down() { podkop_restore; iface=$(ifname "${1:-wdtt-wg}"); /sbin/ifdown "$iface" 2>/dev/null || true; $UCI -q delete "network.$iface" 2>/dev/null || true; $UCI -q delete "network.${iface}_peer" 2>/dev/null || true; $UCI -q delete firewall.wdtt_client_forwarding 2>/dev/null || true; $UCI -q delete firewall.wdtt_client_zone 2>/dev/null || true; $UCI commit network; $UCI commit firewall; /etc/init.d/firewall reload; }
 token() { [ -n "${1:-}" ] || die 'token required'; printf '%s' "$1" > /var/run/wdtt-client/captcha.token; chown wdtt:wdtt /var/run/wdtt-client/captcha.token; chmod 0600 /var/run/wdtt-client/captcha.token; }
-start_client() { $UCI set wdtt-client.main.enabled=1; $UCI commit wdtt-client; /etc/init.d/wdtt-client restart; }
+start_client() { ensure_wireguard_proto; $UCI set wdtt-client.main.enabled=1; $UCI commit wdtt-client; /etc/init.d/wdtt-client restart; }
 stop_client() { $UCI set wdtt-client.main.enabled=0; $UCI commit wdtt-client; /etc/init.d/wdtt-client stop; }
-restart_client() { $UCI set wdtt-client.main.enabled=1; $UCI commit wdtt-client; /etc/init.d/wdtt-client restart; }
+restart_client() { ensure_wireguard_proto; $UCI set wdtt-client.main.enabled=1; $UCI commit wdtt-client; /etc/init.d/wdtt-client restart; }
 autostart() {
     case "${1:-status}" in
         on|1) $UCI set wdtt-client.main.autostart=1; $UCI commit wdtt-client; /etc/init.d/wdtt-client enable ;;

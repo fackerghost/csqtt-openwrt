@@ -2,7 +2,7 @@
 'require view';
 'require fs';
 'require poll';
-'require wdtt.theme16 as theme';
+'require wdtt.theme17 as theme';
 
 function parseState(raw) {
  var state={mode:'unknown',reason:'unavailable',modem:'0',internet:'0',wdtt_state:'stopped',wg_handshake:'0',updated:'0'};

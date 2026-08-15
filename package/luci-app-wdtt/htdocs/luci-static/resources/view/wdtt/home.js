@@ -174,7 +174,7 @@ return view.extend({
      E('div',{'class':'wdtt-hashes'},allHashes.length?allHashes.map(function(h,i){return E('span',{'class':'wdtt-chip','title':h},'#'+(i+1)+' '+h.slice(0,7)+'…')}):[E('span',{'style':'color:var(--muted)'},'Хэши ещё не добавлены')])
     ])
    ]),
-   E('div',{'class':'wdtt-developer'},['WDTT LuCI v1.0-r16 · Разработчик: Jordan_Dias · ',E('a',{'href':'https://t.me/Jordan_Dias','target':'_blank','rel':'noreferrer'},'Telegram разработчика')])
+   E('div',{'class':'wdtt-developer'},['WDTT LuCI v1.0-r17 · Разработчик: Jordan_Dias · ',E('a',{'href':'https://t.me/Jordan_Dias','target':'_blank','rel':'noreferrer'},'Telegram разработчика')])
   ]);
 
   function paint(s, st, stamp){var x=stateInfo(st,stamp);s.textContent=x.text;s.previousSibling.style.background=x.color;s.previousSibling.style.color=x.color}
