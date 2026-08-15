@@ -1,0 +1,145 @@
+#!/bin/sh
+
+. /lib/functions.sh
+
+RUN=/var/run/wdtt-client
+STATE_FILE=$RUN/led.state
+MODE_FILE=$RUN/led.mode
+
+safe_led() {
+	printf '%s' "$1" | grep -Eq '^[A-Za-z0-9:_-]{1,64}$' || return 1
+	[ -d "/sys/class/leds/$1" ]
+}
+
+led_none() {
+	local name=$1 value=$2 dir=/sys/class/leds/$1
+	echo none > "$dir/trigger"
+	echo "$value" > "$dir/brightness"
+}
+
+led_timer() {
+	local name=$1 on=$2 off=$3 dir=/sys/class/leds/$1
+	echo timer > "$dir/trigger"
+	echo "$on" > "$dir/delay_on"
+	echo "$off" > "$dir/delay_off"
+}
+
+apply_mode() {
+	local mode=$1
+	case "$mode" in
+		blue)
+			led_none "$RED_LED" 0; led_none "$BLUE_LED" 1 ;;
+		purple)
+			led_none "$RED_LED" 1; led_none "$BLUE_LED" 1 ;;
+		blue_blink)
+			led_none "$RED_LED" 0; led_timer "$BLUE_LED" 500 500 ;;
+		red_blink)
+			led_none "$BLUE_LED" 0; led_timer "$RED_LED" 220 220 ;;
+		red)
+			led_none "$BLUE_LED" 0; led_none "$RED_LED" 1 ;;
+		*)
+			led_none "$RED_LED" 0; led_none "$BLUE_LED" 0 ;;
+	esac
+	printf '%s\n' "$mode" > "$MODE_FILE"
+}
+
+mode_is_applied() {
+	local mode=$1 rt bt rb bb
+	rt=$(cat "/sys/class/leds/$RED_LED/trigger" 2>/dev/null || true)
+	bt=$(cat "/sys/class/leds/$BLUE_LED/trigger" 2>/dev/null || true)
+	rb=$(cat "/sys/class/leds/$RED_LED/brightness" 2>/dev/null || echo -1)
+	bb=$(cat "/sys/class/leds/$BLUE_LED/brightness" 2>/dev/null || echo -1)
+	case "$mode" in
+		blue)       [ "$rb" = 0 ] && [ "$bb" = 1 ] && printf '%s' "$rt$bt" | grep -q '\[none\].*\[none\]' ;;
+		purple)     [ "$rb" = 1 ] && [ "$bb" = 1 ] && printf '%s' "$rt$bt" | grep -q '\[none\].*\[none\]' ;;
+		red)        [ "$rb" = 1 ] && [ "$bb" = 0 ] && printf '%s' "$rt$bt" | grep -q '\[none\].*\[none\]' ;;
+		blue_blink) [ "$rb" = 0 ] && printf '%s' "$bt" | grep -q '\[timer\]' ;;
+		red_blink)  [ "$bb" = 0 ] && printf '%s' "$rt" | grep -q '\[timer\]' ;;
+		*)          [ "$rb" = 0 ] && [ "$bb" = 0 ] ;;
+	esac
+}
+
+write_state() {
+	local mode=$1 reason=$2 modem=$3 internet=$4 wdtt=$5 handshake=$6
+	mkdir -p "$RUN"
+	{
+		printf 'mode=%s\n' "$mode"
+		printf 'reason=%s\n' "$reason"
+		printf 'modem=%s\n' "$modem"
+		printf 'internet=%s\n' "$internet"
+		printf 'wdtt_state=%s\n' "$wdtt"
+		printf 'wg_handshake=%s\n' "$handshake"
+		printf 'updated=%s\n' "$(date +%s)"
+	} > "$STATE_FILE"
+	chmod 0644 "$STATE_FILE"
+}
+
+trap 'exit 0' INT TERM
+
+while :; do
+	config_load wdtt-client
+	config_get_bool LED_ENABLED main led_enabled 1
+	config_get RED_LED main led_red red:status
+	config_get BLUE_LED main led_blue blue:status
+	config_get MODEM_IFACE main modem_interface modem2
+	config_get PROBE_IP main led_probe_ip 1.1.1.1
+	config_get POLL main led_poll_seconds 3
+	config_get WG_RAW main wg_iface wdtt-wg
+
+	case "$POLL" in ''|*[!0-9]*) POLL=3;; esac
+	[ "$POLL" -ge 2 ] 2>/dev/null || POLL=2
+	[ "$POLL" -le 30 ] 2>/dev/null || POLL=30
+
+	if [ "$LED_ENABLED" -ne 1 ]; then
+		write_state off disabled 0 0 stopped 0
+		sleep "$POLL"
+		continue
+	fi
+
+	if ! safe_led "$RED_LED" || ! safe_led "$BLUE_LED"; then
+		logger -t wdtt-led "LED channel missing: red=$RED_LED blue=$BLUE_LED"
+		sleep 30
+		continue
+	fi
+
+	modem=0; internet=0; handshake=0; mode=red; reason=modem_missing
+	mmcli -L 2>/dev/null | grep -q '/Modem/' && modem=1
+	iface_json=$(ubus call "network.interface.$MODEM_IFACE" status 2>/dev/null || true)
+	iface_up=$(printf '%s' "$iface_json" | jsonfilter -e '@.up' 2>/dev/null || true)
+	l3dev=$(printf '%s' "$iface_json" | jsonfilter -e '@.l3_device' 2>/dev/null || true)
+	if [ "$modem" = 1 ] && [ "$iface_up" = true ] && [ -n "$l3dev" ]; then
+		ping -I "$l3dev" -c 1 -W 2 "$PROBE_IP" >/dev/null 2>&1 && internet=1
+	fi
+
+	wdtt_state=$(cat "$RUN/state" 2>/dev/null || echo stopped)
+	client_enabled=$(uci -q get wdtt-client.main.enabled 2>/dev/null || echo 0)
+	recovery=$(cat /var/run/modem-recovery/state 2>/dev/null || echo idle)
+	case "$recovery" in
+		stopping|resetting|waiting_modem|connecting|checking|reconnecting)
+			mode=red_blink; reason=modem_recovery ;;
+		*)
+			if [ "$modem" != 1 ] || [ "$internet" != 1 ]; then
+				mode=red; reason=$([ "$modem" = 1 ] && echo no_packet_flow || echo modem_missing)
+			else
+				case "$wdtt_state" in
+					error|wg_error) mode=red_blink; reason=wdtt_error ;;
+					*)
+						if [ "$client_enabled" = 1 ]; then
+							WG_IFACE=$(printf '%s' "$WG_RAW" | tr '-' '_')
+							latest=$(wg show "$WG_IFACE" latest-handshakes 2>/dev/null | awk '$2>m{m=$2} END{print m+0}')
+							now=$(date +%s)
+							[ "$latest" -gt 0 ] 2>/dev/null && [ $((now-latest)) -le 180 ] && handshake=1
+							if [ "$handshake" = 1 ]; then mode=purple; reason=wdtt_wireguard
+							else mode=blue_blink; reason=wdtt_starting
+							fi
+						else
+							mode=blue; reason=internet_proxy
+						fi ;;
+				esac
+			fi ;;
+	esac
+
+	mode_is_applied "$mode" || apply_mode "$mode"
+	write_state "$mode" "$reason" "$modem" "$internet" "$wdtt_state" "$handshake"
+	sleep "$POLL"
+done

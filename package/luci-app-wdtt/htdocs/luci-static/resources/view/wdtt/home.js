@@ -50,6 +50,13 @@ function latestHandshake(text) {
  (text||'').split('\n').forEach(function(line){var f=line.trim().split(/\s+/), n=Number(f[f.length-1]);if(n>latest)latest=n});
  return latest;
 }
+function ledInfo(text) {
+ var values={};
+ (text||'').split('\n').forEach(function(line){var p=line.indexOf('=');if(p>0)values[line.slice(0,p)]=line.slice(p+1)});
+ var modes={blue:['Синий · Proxy','#60a5fa'],blue_blink:['Синий мигает · запуск WDTT','#60a5fa'],purple:['Фиолетовый · WDTT + WireGuard','#c084fc'],red_blink:['Красный мигает · ошибка','#f87171'],red:['Красный · нет связи с модемом','#ef4444'],off:['Отключена','#64748b']};
+ var v=modes[values.mode]||['Ожидание данных','#94a3b8'];
+ return {text:v[0],color:v[1]};
+}
 function metric(label, value, sub, accent) {
  return E('div',{'class':'wdtt-metric'},[
   E('div',{'class':'wdtt-metric-label'},label),
@@ -65,7 +72,8 @@ return view.extend({
     fs.read('/var/run/wdtt-client/state').catch(function(){return 'stopped'}),
     fs.read('/var/run/wdtt-client/stats.json').catch(function(){return '{}'}),
     fs.exec('/usr/bin/wg',['show',iface,'latest-handshakes']).catch(function(){return {stdout:''}}),
-    fs.exec('/usr/sbin/wdttctl',['autostart','status']).catch(function(){return {stdout:'0'}})
+    fs.exec('/usr/sbin/wdttctl',['autostart','status']).catch(function(){return {stdout:'0'}}),
+    fs.read('/tmp/run/wdtt-client/led.state').catch(function(){return ''})
    ]);
   });
  },
@@ -96,7 +104,7 @@ return view.extend({
  render:function(data){
   var self=this, state=(data[0]||'stopped').trim(), stats={};
   try{stats=JSON.parse(data[1]||'{}')}catch(e){}
-  var hs=latestHandshake(data[2].stdout), isRunning=state!=='stopped', auto=(data[3].stdout||'').trim()==='1';
+  var hs=latestHandshake(data[2].stdout), isRunning=state!=='stopped', auto=(data[3].stdout||'').trim()==='1', led=ledInfo(data[4]);
   var configured=Number(uci.get('wdtt-client','main','workers')||18), allHashes=hashes();
   var used=Math.min(allHashes.length,Math.ceil(configured/9)), peer=uci.get('wdtt-client','main','peer')||'', server=peer||'Не настроен';
   var needsSetup=!peer || !(uci.get('wdtt-client','main','password')||'') || !allHashes.length;
@@ -144,6 +152,7 @@ return view.extend({
      E('div',{'class':'wdtt-row'},[E('span',{},'DTLS handshake'),E('strong',{},stats.dtls_ms?Number(stats.dtls_ms).toFixed(0)+' мс':'—')]),
      E('div',{'class':'wdtt-row'},[E('span',{},'RTP-маскировка'),E('strong',{},uci.get('wdtt-client','main','obfs')||'audio')]),
      E('div',{'class':'wdtt-row'},[E('span',{},'MTU WireGuard'),E('strong',{},uci.get('wdtt-client','main','mtu')||'1380')]),
+     E('div',{'class':'wdtt-row'},[E('span',{},'Индикатор роутера'),E('strong',{'style':'color:'+led.color},led.text)]),
      E('div',{'class':'wdtt-row'},[E('span',{},'Автозапуск после перезагрузки'),E('label',{'class':'wdtt-switch'},[
       autoInput,autoText
      ])])
@@ -156,7 +165,7 @@ return view.extend({
      E('div',{'class':'wdtt-hashes'},allHashes.length?allHashes.map(function(h,i){return E('span',{'class':'wdtt-chip','title':h},'#'+(i+1)+' '+h.slice(0,7)+'…')}):[E('span',{'style':'color:var(--muted)'},'Хэши ещё не добавлены')])
     ])
    ]),
-   E('div',{'class':'wdtt-developer'},['WDTT LuCI v1.0-r11 · Разработчик: Jordan_Dias · ',E('a',{'href':'https://t.me/Jordan_Dias','target':'_blank','rel':'noreferrer'},'Telegram разработчика')])
+   E('div',{'class':'wdtt-developer'},['WDTT LuCI v1.0-r14 · Разработчик: Jordan_Dias · ',E('a',{'href':'https://t.me/Jordan_Dias','target':'_blank','rel':'noreferrer'},'Telegram разработчика')])
   ]);
 
   function paint(s, st, stamp){var x=stateInfo(st,stamp);s.textContent=x.text;s.previousSibling.style.background=x.color;s.previousSibling.style.color=x.color}

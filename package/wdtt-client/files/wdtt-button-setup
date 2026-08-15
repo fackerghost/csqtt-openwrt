@@ -1,0 +1,51 @@
+#!/bin/sh
+
+UCI=/sbin/uci
+
+find_button() {
+	i=0
+	while [ -n "$($UCI -q get "system.@button[$i]" 2>/dev/null)" ]; do
+		[ "$($UCI -q get "system.@button[$i].button" 2>/dev/null)" = BTN_0 ] && { echo "$i"; return 0; }
+		i=$((i+1))
+	done
+	return 1
+}
+
+install_handler() {
+	idx=$(find_button 2>/dev/null || true)
+	if [ -z "$idx" ]; then
+		idx=$($UCI add system button)
+		ref="system.$idx"
+		$UCI set "$ref.button=BTN_0"
+	else
+		ref="system.@button[$idx]"
+	fi
+	old=$($UCI -q get "$ref.handler" 2>/dev/null || true)
+	if [ -n "$old" ] && [ "$old" != /usr/sbin/wdtt-button-toggle ] && [ -z "$($UCI -q get wdtt-client.main.button_previous_handler 2>/dev/null || true)" ]; then
+		$UCI set "wdtt-client.main.button_previous_handler=$old"
+	fi
+	$UCI set "$ref.action=pressed"
+	$UCI set "$ref.handler=/usr/sbin/wdtt-button-toggle"
+	$UCI commit system
+	$UCI commit wdtt-client
+	/etc/init.d/system reload >/dev/null 2>&1 || true
+}
+
+remove_handler() {
+	idx=$(find_button 2>/dev/null || true); [ -n "$idx" ] || return 0
+	ref="system.@button[$idx]"
+	current=$($UCI -q get "$ref.handler" 2>/dev/null || true)
+	[ "$current" = /usr/sbin/wdtt-button-toggle ] || return 0
+	old=$($UCI -q get wdtt-client.main.button_previous_handler 2>/dev/null || true)
+	if [ -n "$old" ]; then $UCI set "$ref.handler=$old"
+	else $UCI -q delete "$ref.handler" 2>/dev/null || true
+	fi
+	$UCI commit system
+	/etc/init.d/system reload >/dev/null 2>&1 || true
+}
+
+case "${1:-install}" in
+	install) install_handler ;;
+	remove) remove_handler ;;
+	*) echo 'usage: wdtt-button-setup install|remove' >&2; exit 2 ;;
+esac

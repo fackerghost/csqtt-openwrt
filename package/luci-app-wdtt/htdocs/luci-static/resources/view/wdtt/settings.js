@@ -1,6 +1,6 @@
 'use strict';
 'require view'; 'require form';
-'require wdtt.theme11 as theme';
+'require wdtt.theme14 as theme';
 return view.extend({ render: function() {
  var m=new form.Map('wdtt-client','WDTT VPN','Клиент для уже установленного WDTT-сервера.');
  var s=m.section(form.NamedSection,'main','wdtt','Подключение');
@@ -17,12 +17,32 @@ return view.extend({ render: function() {
  s.option(form.Value,'dns_server','DNS только для WDTT','auto — первый DNS, полученный WAN-интерфейсом; настройки DNS роутера не меняются.').default='auto';
  s.option(form.Value,'lan_zone','LAN-зона firewall').default='lan';
  s.option(form.Value,'wg_iface','Имя WireGuard').default='wdtt-wg';
+ var l=m.section(form.NamedSection,'main','wdtt','Индикация и физическая кнопка','Управление штатным двухцветным индикатором и кнопкой роутера.');
+ l.tab('led','Индикация'); l.tab('button','Кнопка');
+ o=l.taboption('led',form.Flag,'led_enabled','Управлять индикатором','Показывать состояние модема, Podkop, WDTT и WireGuard цветом штатного LED.'); o.default='1'; o.rmempty=false;
+ o=l.taboption('led',form.Value,'modem_interface','Интерфейс модема','Используется только для проверки прохождения пакетов; DNS роутера не изменяется.'); o.default='modem2';
+ o=l.taboption('led',form.Value,'led_probe_ip','Адрес проверки Интернета'); o.datatype='ipaddr'; o.default='1.1.1.1';
+ o=l.taboption('led',form.ListValue,'led_poll_seconds','Частота обновления'); [['2','2 секунды'],['3','3 секунды'],['5','5 секунд'],['10','10 секунд']].forEach(function(v){o.value(v[0],v[1])}); o.default='3';
+ o=l.taboption('led',form.Value,'led_red','Красный канал LED'); o.default='red:status';
+ o=l.taboption('led',form.Value,'led_blue','Синий канал LED'); o.default='blue:status';
+ o=l.taboption('button',form.Flag,'button_toggle','Кнопка включает и выключает WDTT','Одно нажатие переключает WDTT. Защита от повторного запуска не допускает двойного переключения.'); o.default='1'; o.rmempty=false;
  return Promise.resolve(m.render()).then(function(formNode){return E('div',{'class':'wdtt-ui'},[
   theme.style(),theme.hero('Настройки WDTT','Параметры сервера, TURN-транспорта и локального WireGuard. DNS роутера здесь не изменяется.','⚙'),
   E('div',{'class':'wdtt-grid-3'},[
    theme.card('Рекомендуемый режим','Оптимальный баланс для WH3000 Pro.',[E('div',{'class':'wdtt-big','style':'color:#22c55e'},'9 воркеров'),E('div',{'class':'wdtt-label'},'Audio · MTU 1380')]),
    theme.card('VK-хэши','Добавляются только на главной странице.',E('a',{'href':L.url('admin/services/wdtt/home'),'class':'btn'},'+ Добавить ссылку VK')),
    theme.card('Безопасность DNS','Резолвер используется только процессом WDTT.',E('div',{'class':'wdtt-note'},'Системный DNS OpenWrt остаётся без изменений.'))
+  ]),
+  E('div',{'class':'wdtt-card','style':'margin:14px 0;background:linear-gradient(135deg,rgba(15,23,42,.96),rgba(30,41,59,.92));border-color:rgba(96,165,250,.22)'},[
+   E('div',{'class':'wdtt-card-title'},'Индикация состояния'),
+   E('div',{'class':'wdtt-note','style':'margin-bottom:12px'},'Штатный индикатор автоматически показывает главный статус подключения.'),
+   E('div',{'style':'display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px'},[
+    E('div',{'class':'wdtt-note'},[E('b',{'style':'color:#60a5fa'},'● Синий горит'),E('br'), 'Интернет есть, Podkop работает в режиме Proxy']),
+    E('div',{'class':'wdtt-note'},[E('b',{'style':'color:#60a5fa'},'● Синий мигает'),E('br'), 'WDTT запускается или ждёт WireGuard']),
+    E('div',{'class':'wdtt-note'},[E('b',{'style':'color:#c084fc'},'● Фиолетовый'),E('br'), 'WDTT и WireGuard работают']),
+    E('div',{'class':'wdtt-note'},[E('b',{'style':'color:#f87171'},'● Красный мигает'),E('br'), 'Ошибка WDTT или восстановление модема']),
+    E('div',{'class':'wdtt-note'},[E('b',{'style':'color:#ef4444'},'● Красный горит'),E('br'), 'Модем не обнаружен или пакеты не проходят'])
+   ])
   ]),formNode,theme.footer()
  ])});
 }});
