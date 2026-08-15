@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-wdtt
 PKG_VERSION:=1.0
-PKG_RELEASE:=17
+PKG_RELEASE:=18
 PKGARCH:=all
 
 include $(INCLUDE_DIR)/package.mk
@@ -27,14 +27,14 @@ define Package/luci-app-wdtt/install
 	$(CP) ./htdocs/* $(1)/www/
 	find $(1)/www -type d -exec chmod 0755 {} \;
 	find $(1)/www -type f -exec chmod 0644 {} \;
-	$(INSTALL_DATA) ./htdocs/luci-static/resources/wdtt/theme.js $(1)/www/luci-static/resources/wdtt/theme17.js
-	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/wdtt/home.js $(1)/www/luci-static/resources/view/wdtt/home17.js
-	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/wdtt/podkop.js $(1)/www/luci-static/resources/view/wdtt/podkop17.js
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/wdtt/theme.js $(1)/www/luci-static/resources/wdtt/theme18.js
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/wdtt/home.js $(1)/www/luci-static/resources/view/wdtt/home18.js
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/wdtt/podkop.js $(1)/www/luci-static/resources/view/wdtt/podkop18.js
 	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/wdtt/import.js $(1)/www/luci-static/resources/view/wdtt/import16.js
-	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/wdtt/settings.js $(1)/www/luci-static/resources/view/wdtt/settings17.js
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/wdtt/settings.js $(1)/www/luci-static/resources/view/wdtt/settings18.js
 	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/wdtt/captcha.js $(1)/www/luci-static/resources/view/wdtt/captcha16.js
 	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/wdtt/logs.js $(1)/www/luci-static/resources/view/wdtt/logs16.js
-	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/wdtt/router-led.js $(1)/www/luci-static/resources/view/wdtt/router-led17.js
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/wdtt/router-led.js $(1)/www/luci-static/resources/view/wdtt/router-led18.js
 	$(INSTALL_DATA) ./root/usr/share/luci/menu.d/luci-app-wdtt.json $(1)/usr/share/luci/menu.d/
 	$(INSTALL_DATA) ./root/usr/share/rpcd/acl.d/luci-app-wdtt.json $(1)/usr/share/rpcd/acl.d/
 endef

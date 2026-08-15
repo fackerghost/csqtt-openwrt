@@ -3,7 +3,7 @@
 'require fs';
 'require poll';
 'require ui';
-'require wdtt.theme17 as theme';
+'require wdtt.theme18 as theme';
 
 function parse(text) {
  var out={};

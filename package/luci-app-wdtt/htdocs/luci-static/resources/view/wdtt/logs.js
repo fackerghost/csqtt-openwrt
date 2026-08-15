@@ -2,7 +2,7 @@
 'require view';
 'require fs';
 'require poll';
-'require wdtt.theme17 as theme';
+'require wdtt.theme18 as theme';
 
 function lines(stdout){return (stdout||'').split('\n').filter(function(x){return /wdtt/i.test(x)})}
 function count(list,re){return list.filter(function(x){return re.test(x)}).length}

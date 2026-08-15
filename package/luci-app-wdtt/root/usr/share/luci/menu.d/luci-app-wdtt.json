@@ -1,10 +1,10 @@
 {
  "admin/services/wdtt": { "title": "WDTT VPN", "order": 45, "action": { "type": "firstchild" }, "depends": { "acl": [ "luci-app-wdtt" ] } },
- "admin/services/wdtt/home": { "title": "Главная", "order": 10, "action": { "type": "view", "path": "wdtt/home17" } },
- "admin/services/wdtt/podkop": { "title": "Podkop", "order": 12, "action": { "type": "view", "path": "wdtt/podkop17" } },
+ "admin/services/wdtt/home": { "title": "Главная", "order": 10, "action": { "type": "view", "path": "wdtt/home18" } },
+ "admin/services/wdtt/podkop": { "title": "Podkop", "order": 12, "action": { "type": "view", "path": "wdtt/podkop18" } },
  "admin/services/wdtt/import": { "title": "Импорт ссылки", "order": 15, "action": { "type": "view", "path": "wdtt/import16" } },
- "admin/services/wdtt/settings": { "title": "Настройки", "order": 20, "action": { "type": "view", "path": "wdtt/settings17" } },
+ "admin/services/wdtt/settings": { "title": "Настройки", "order": 20, "action": { "type": "view", "path": "wdtt/settings18" } },
  "admin/services/wdtt/captcha": { "title": "Капча", "order": 30, "action": { "type": "view", "path": "wdtt/captcha16" } },
  "admin/services/wdtt/logs": { "title": "Логи", "order": 40, "action": { "type": "view", "path": "wdtt/logs16" } },
- "admin/modem/wdtt-led": { "title": "Индикация роутера", "order": 40, "action": { "type": "view", "path": "wdtt/router-led17" }, "depends": { "acl": [ "luci-app-wdtt" ] } }
+ "admin/modem/wdtt-led": { "title": "Индикация роутера", "order": 40, "action": { "type": "view", "path": "wdtt/router-led18" }, "depends": { "acl": [ "luci-app-wdtt" ] } }
 }

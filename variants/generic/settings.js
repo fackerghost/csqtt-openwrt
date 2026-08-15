@@ -1,6 +1,6 @@
 'use strict';
 'require view'; 'require form'; 'require uci';
-'require wdtt.theme17 as theme';
+'require wdtt.theme18 as theme';
 return view.extend({
  load:function(){return Promise.all([uci.load('network'),uci.load('wdtt-client')]);},
  render:function(){
