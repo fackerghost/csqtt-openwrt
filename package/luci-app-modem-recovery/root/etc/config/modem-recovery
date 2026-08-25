@@ -1,4 +1,5 @@
 config modem 'main'
-	option interface 'modem2'
+	option interface 'modem'
+	option ignore_modemmanager '0'
 	option probe_ip '1.1.1.1'
 	option wait_seconds '60'

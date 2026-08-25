@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-modem-recovery
 PKG_VERSION:=1.0
-PKG_RELEASE:=6
+PKG_RELEASE:=8
 PKGARCH:=all
 
 include $(INCLUDE_DIR)/package.mk
@@ -12,11 +12,11 @@ define Package/luci-app-modem-recovery
   CATEGORY:=LuCI
   SUBMENU:=3. Applications
   TITLE:=LuCI modem hardware recovery
-  DEPENDS:=+luci-base +rpcd +modemmanager +jsonfilter
+  DEPENDS:=+luci-base +rpcd +jsonfilter
 endef
 
 define Package/luci-app-modem-recovery/description
-  Hardware reset and recovery button for ModemManager interfaces.
+  Hardware reset and recovery button for ModemManager and luci-app-5gmodem interfaces.
 endef
 
 define Build/Compile

@@ -27,7 +27,10 @@ return view.extend({
  var l=m.section(form.NamedSection,'main','wdtt','Индикация и физическая кнопка','Управление штатным двухцветным индикатором и кнопкой роутера.');
  l.tab('led','Индикация'); l.tab('button','Кнопка');
  o=l.taboption('led',form.Flag,'led_enabled','Управлять индикатором','Показывать состояние модема, Podkop, WDTT и WireGuard цветом штатного LED.'); o.default='1'; o.rmempty=false;
- o=l.taboption('led',form.Value,'modem_interface','Интерфейс модема','Используется только для проверки прохождения пакетов; DNS роутера не изменяется.'); o.default='modem2';
+ o=l.taboption('led',form.ListValue,'modem_interface','Интерфейс модема','Логический интерфейс OpenWrt, используемый для проверки состояния и прохождения пакетов.');
+ var modemSelected=uci.get('wdtt-client','main','modem_interface')||'modem',modemSeen={};
+ function addModemIf(name,label){if(!name||modemSeen[name]||name==='loopback'||name==='wdtt_wg')return;modemSeen[name]=true;o.value(name,label||name);}
+ addModemIf('modem','Модем · modem'); uci.sections('network','interface',function(n){var name=n['.name'],proto=n.proto||'интерфейс';if(/^[A-Za-z0-9_]+$/.test(name||''))addModemIf(name,name+' · '+proto);}); addModemIf(modemSelected,modemSelected+' · текущий'); o.default='modem'; o.rmempty=false;
  o=l.taboption('led',form.Value,'led_probe_ip','Адрес проверки Интернета'); o.datatype='ipaddr'; o.default='1.1.1.1';
  o=l.taboption('led',form.ListValue,'led_poll_seconds','Частота обновления'); [['2','2 секунды'],['3','3 секунды'],['5','5 секунд'],['10','10 секунд']].forEach(function(v){o.value(v[0],v[1])}); o.default='3';
  o=l.taboption('led',form.Value,'led_red','Красный канал LED'); o.default='red:status';

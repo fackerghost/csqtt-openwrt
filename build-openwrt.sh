@@ -24,12 +24,15 @@ with open(sys.argv[1], 'rb') as f:
 PY
 fi
 cd "$WORKDIR/$SDK"
-rm -rf feeds/luci package/wdtt-client package/luci-app-wdtt
+rm -rf feeds/luci package/wdtt-client package/luci-app-wdtt package/luci-app-modem-recovery
 git clone --quiet --depth 1 --branch openwrt-25.12 https://github.com/openwrt/luci.git feeds/luci
 ./scripts/feeds update luci
 ./scripts/feeds install luci-base
 cp -a "$ROOT/package/wdtt-client" package/
 cp -a "$ROOT/package/luci-app-wdtt" package/
+if [ "$FLAVOR" = huasifei ]; then
+  cp -a "$ROOT/package/luci-app-modem-recovery" package/
+fi
 if [ "$FLAVOR" = generic ]; then
   cp "$ROOT/variants/generic/wdtt-client.Makefile" package/wdtt-client/Makefile
   cp "$ROOT/variants/generic/wdtt-client.config" package/wdtt-client/files/wdtt-client.config
@@ -41,9 +44,16 @@ rm -f tmp/.packageinfo tmp/.packagedeps tmp/.packageauxvars tmp/.packageusergrou
 make defconfig
 make package/wdtt-client/compile V=s -j2
 make -C package/luci-app-wdtt compile TOPDIR="$PWD" V=s
+if [ "$FLAVOR" = huasifei ]; then
+  make -C package/luci-app-modem-recovery compile TOPDIR="$PWD" V=s
+fi
 OUT="$ROOT/bin/$VERSION/$FLAVOR"
 mkdir -p "$OUT"
 find bin/packages -type f \( -name 'wdtt-client-*.apk' -o -name 'luci-app-wdtt-*.apk' \) -exec cp -f {} "$OUT/" \;
+if [ "$FLAVOR" = huasifei ]; then
+  find bin/packages -type f -name 'luci-app-modem-recovery-*.apk' -exec cp -f {} "$OUT/" \;
+  test "$(find "$OUT" -maxdepth 1 -name 'luci-app-modem-recovery-*.apk' | wc -l)" -ge 1
+fi
 test "$(find "$OUT" -maxdepth 1 -name 'wdtt-client-*.apk' | wc -l)" -ge 1
 test "$(find "$OUT" -maxdepth 1 -name 'luci-app-wdtt-*.apk' | wc -l)" -ge 1
 cd "$OUT"

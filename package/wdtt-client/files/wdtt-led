@@ -81,7 +81,7 @@ while :; do
 	config_get_bool LED_ENABLED main led_enabled 1
 	config_get RED_LED main led_red red:status
 	config_get BLUE_LED main led_blue blue:status
-	config_get MODEM_IFACE main modem_interface modem2
+	config_get MODEM_IFACE main modem_interface modem
 	config_get PROBE_IP main led_probe_ip 1.1.1.1
 	config_get POLL main led_poll_seconds 3
 	config_get WG_RAW main wg_iface wdtt-wg
@@ -103,10 +103,13 @@ while :; do
 	fi
 
 	modem=0; internet=0; handshake=0; mode=red; reason=modem_missing
-	mmcli -L 2>/dev/null | grep -q '/Modem/' && modem=1
 	iface_json=$(ubus call "network.interface.$MODEM_IFACE" status 2>/dev/null || true)
 	iface_up=$(printf '%s' "$iface_json" | jsonfilter -e '@.up' 2>/dev/null || true)
+	iface_available=$(printf '%s' "$iface_json" | jsonfilter -e '@.available' 2>/dev/null || true)
 	l3dev=$(printf '%s' "$iface_json" | jsonfilter -e '@.l3_device' 2>/dev/null || true)
+	control_dev=$(uci -q get "network.$MODEM_IFACE.device" 2>/dev/null || true)
+	[ "$iface_available" = true ] || [ -n "$l3dev" ] || { [ -n "$control_dev" ] && [ -e "$control_dev" ]; } && modem=1
+	[ "$modem" = 1 ] || { command -v mmcli >/dev/null 2>&1 && mmcli -L 2>/dev/null | grep -q '/Modem/' && modem=1; }
 	if [ "$modem" = 1 ] && [ "$iface_up" = true ] && [ -n "$l3dev" ]; then
 		ping -I "$l3dev" -c 1 -W 2 "$PROBE_IP" >/dev/null 2>&1 && internet=1
 	fi
@@ -116,7 +119,7 @@ while :; do
 	pidof wdtt-client >/dev/null 2>&1 || client_enabled=0
 	recovery=$(cat /var/run/modem-recovery/state 2>/dev/null || echo idle)
 	case "$recovery" in
-		stopping|resetting|waiting_modem|connecting|checking|reconnecting)
+		stopping|resetting|resetting_5gmodem|waiting_modem|connecting|checking|reconnecting)
 			mode=red_blink; reason=modem_recovery ;;
 		*)
 			if [ "$modem" != 1 ] || [ "$internet" != 1 ]; then
