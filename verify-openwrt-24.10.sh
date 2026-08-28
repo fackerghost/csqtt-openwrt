@@ -13,6 +13,6 @@ done
 TEMP=$(mktemp -d)
 trap 'rm -rf "$TEMP"' EXIT
 cd "$TEMP"
-tar -xzOf "$PACKAGES/wdtt-client_0.3.251-r6_aarch64_cortex-a53.ipk" ./data.tar.gz | tar -xz
+tar -xzOf "$PACKAGES/wdtt-client_0.3.251-r22_aarch64_cortex-a53.ipk" ./data.tar.gz | tar -xz
 file ./usr/sbin/wdtt-client
 readelf -h ./usr/sbin/wdtt-client | grep -E 'Class:|Machine:'

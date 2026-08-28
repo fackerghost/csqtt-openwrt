@@ -6,12 +6,13 @@
    "file": {
     "/var/run/modem-recovery/state": [ "read" ],
     "/var/run/modem-recovery/log": [ "read" ],
-    "/usr/sbin/modem-recovery-trigger": [ "exec" ]
+    "/usr/sbin/modem-recovery-trigger": [ "exec" ],
+    "/usr/sbin/modem-power-control": [ "exec" ]
    }
   },
   "write": {
    "uci": [ "modem-recovery" ],
-   "file": { "/usr/sbin/modem-recovery-trigger": [ "exec" ] }
+   "file": { "/usr/sbin/modem-recovery-trigger": [ "exec" ], "/usr/sbin/modem-power-control": [ "exec" ] }
   }
  }
 }

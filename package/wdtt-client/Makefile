@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 PKG_NAME:=wdtt-client
 PKG_VERSION:=0.3.251
-PKG_RELEASE:=20
+PKG_RELEASE:=22
 PKG_LICENSE:=GPL-3.0-only
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
 include $(INCLUDE_DIR)/package.mk
@@ -36,6 +36,7 @@ define Package/wdtt-client/install
 	$(INSTALL_BIN) ./files/wdtt-client.init $(1)/etc/init.d/wdtt-client
 	$(INSTALL_BIN) ./files/wdtt-led.init $(1)/etc/init.d/wdtt-led
 	$(INSTALL_BIN) ./files/99-wdtt-button $(1)/etc/uci-defaults/99-wdtt-button
+	$(INSTALL_BIN) ./files/98-wdtt-podkop-template $(1)/etc/uci-defaults/98-wdtt-podkop-template
 	$(INSTALL_CONF) ./files/wdtt-client.config $(1)/etc/config/wdtt-client
 endef
 

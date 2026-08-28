@@ -4,8 +4,10 @@ IFACE=${1:-modem}
 PROBE=${2:-1.1.1.1}
 WAIT=${3:-60}
 IGNORE_MM=${4:-0}
+MODE=${5:-start}
 RUN=/var/run/modem-recovery
 LOCK=$RUN.lock
+WATCH_RESTART=0
 
 printf '%s' "$IFACE" | grep -Eq '^[A-Za-z0-9_]{1,15}$' || exit 2
 printf '%s' "$PROBE" | grep -Eq '^[0-9A-Fa-f:.]+$' || exit 2
@@ -13,10 +15,14 @@ case "$WAIT" in *[!0-9]*|'') WAIT=60;; esac
 [ "$WAIT" -ge 20 ] 2>/dev/null || WAIT=20
 [ "$WAIT" -le 120 ] 2>/dev/null || WAIT=120
 case "$IGNORE_MM" in 1) ;; *) IGNORE_MM=0;; esac
+case "$MODE" in post-reset) IGNORE_MM=1;; *) MODE=start;; esac
 
 mkdir "$LOCK" 2>/dev/null || exit 3
 mkdir -p "$RUN"
-cleanup() { rmdir "$LOCK" 2>/dev/null; }
+cleanup() {
+	[ "$WATCH_RESTART" -eq 1 ] && /etc/init.d/5gmodem-sessionwatch start >/dev/null 2>&1 || true
+	rmdir "$LOCK" 2>/dev/null
+}
 trap cleanup EXIT INT TERM
 
 state() {
@@ -37,11 +43,38 @@ iface_device() {
 	iface_status | jsonfilter -e '@.l3_device' 2>/dev/null
 }
 
+control_device() {
+	uci -q get "network.$IFACE.device" 2>/dev/null || true
+}
+
+subscriber_ready() {
+	local dev out
+	dev=$(control_device)
+	if command -v umbim >/dev/null 2>&1 && [ -e "$dev" ]; then
+		out=$(umbim -d "$dev" subscriber 2>/dev/null || true)
+		printf '%s\n' "$out" | grep -q 'readystate: 0001' && \
+			printf '%s\n' "$out" | grep -q 'subscriberid:' && return 0
+	fi
+	if [ -x "${ATCMD:-}" ] && [ -e "${AT_PORT:-}" ]; then
+		out=$("$ATCMD" "$AT_PORT" 'AT+CPIN?' 8 2>/dev/null || true)
+		printf '%s\n' "$out" | grep -q 'CPIN: READY' && return 0
+	fi
+	return 1
+}
+
 check_internet() {
 	local dev
 	dev=$(iface_device)
 	[ -n "$dev" ] && ping -I "$dev" -c 1 -W 3 "$PROBE" >/dev/null 2>&1
 }
+
+if [ "$MODE" = post-reset ]; then
+	state preparing_after_reset
+	if [ -x /etc/init.d/5gmodem-sessionwatch ]; then
+		/etc/init.d/5gmodem-sessionwatch stop >/dev/null 2>&1 || true
+		WATCH_RESTART=1
+	fi
+fi
 
 state stopping
 ifdown "$IFACE" 2>/dev/null || true
@@ -78,6 +111,13 @@ if [ "$IGNORE_MM" -eq 1 ]; then
 		n=$((n + 1)); sleep 1
 	done
 	[ "$n" -lt "$WAIT" ] || { state modem_timeout; exit 1; }
+	state waiting_sim
+	n=0
+	while [ "$n" -lt "$WAIT" ]; do
+		subscriber_ready && break
+		n=$((n + 2)); sleep 2
+	done
+	[ "$n" -lt "$WAIT" ] || { state subscriber_timeout; exit 1; }
 else
 	command -v mmcli >/dev/null 2>&1 || { state no_modemmanager; exit 1; }
 	MODEM=$(mmcli -L 2>/dev/null | sed -n 's|.*\(/org/freedesktop/ModemManager1/Modem/[0-9][0-9]*\).*|\1|p' | head -n 1)

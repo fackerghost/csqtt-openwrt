@@ -1,10 +1,24 @@
 #!/bin/sh
 
 case "${1:-}" in
-	start)
+	status)
+		if [ -d /var/run/modem-recovery.lock ]; then
+			cat /var/run/modem-recovery/state 2>/dev/null || echo stopping
+			exit 0
+		fi
+		iface=$(uci -q get modem-recovery.main.interface); iface=${iface:-modem}
+		probe=$(uci -q get modem-recovery.main.probe_ip); probe=${probe:-1.1.1.1}
+		case "$iface" in *[!A-Za-z0-9_]*) echo interface_down; exit 0;; esac
+		info=$(ubus call "network.interface.$iface" status 2>/dev/null) || { echo interface_down; exit 0; }
+		up=$(printf '%s' "$info" | jsonfilter -e '@.up' 2>/dev/null)
+		l3=$(printf '%s' "$info" | jsonfilter -e '@.l3_device' 2>/dev/null)
+		[ "$up" = true ] && [ -n "$l3" ] || { echo interface_down; exit 0; }
+		ping -I "$l3" -c 1 -W 1 "$probe" >/dev/null 2>&1 && echo live_online || echo live_offline
+		;;
+	start|post-reset)
 		[ ! -d /var/run/modem-recovery.lock ] || { echo 'recovery already running' >&2; exit 1; }
-		: > /var/run/modem-recovery.trigger
+		printf '%s\n' "$1" > /var/run/modem-recovery.trigger
 		/etc/init.d/modem-recovery restart
 		;;
-	*) echo 'usage: modem-recovery-trigger start' >&2; exit 2;;
+	*) echo 'usage: modem-recovery-trigger status|start|post-reset' >&2; exit 2;;
 esac

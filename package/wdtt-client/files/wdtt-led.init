@@ -30,3 +30,18 @@ reload_service() {
 	stop
 	start
 }
+
+stop_service() {
+	config_load wdtt-client
+	local red blue
+	config_get red main led_red red:status
+	config_get blue main led_blue blue:status
+	for led in "$red" "$blue"; do
+		printf '%s' "$led" | grep -Eq '^[A-Za-z0-9:_-]{1,64}$' || continue
+		[ -d "/sys/class/leds/$led" ] || continue
+		echo none > "/sys/class/leds/$led/trigger" 2>/dev/null
+		echo 0 > "/sys/class/leds/$led/brightness" 2>/dev/null
+	done
+	mkdir -p /var/run/wdtt-client
+	printf 'mode=off\nreason=disabled\nmodem=0\ninternet=0\nwdtt_state=stopped\nwg_handshake=0\nupdated=%s\n' "$(date +%s)" > /var/run/wdtt-client/led.state
+}

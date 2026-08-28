@@ -1,0 +1,53 @@
+#!/bin/sh
+UCI=/sbin/uci
+RUN=/var/run/modem-power
+usb_port_dir() {
+	case "$1" in
+		*.*) hub=${1%.*}; port=${1##*.}; echo "/sys/bus/usb/devices/$hub/$hub:1.0/$hub-port$port" ;;
+		*-*) bus=${1%%-*}; port=${1##*-}; echo "/sys/bus/usb/devices/usb$bus/$bus-0:1.0/usb$bus-port$port" ;;
+	esac
+}
+modem_path() {
+	path=$($UCI -q get modem-recovery.main.usb_path 2>/dev/null || true)
+	[ -n "$path" ] || path=$($UCI -q get 5gmodem.@5gmodem[0].active_modem 2>/dev/null || true)
+	printf '%s' "$path"
+}
+details() {
+	path=$(modem_path); portdir=$(usb_port_dir "$path"); method=none; powered=unknown
+	if [ -n "$portdir" ] && [ -e "$portdir/disable" ]; then
+		method=usb-port-disable; value=$(cat "$portdir/disable" 2>/dev/null || echo 0)
+		[ "$value" = 1 ] && powered=off || powered=on
+	elif [ -n "$path" ] && [ -e "/sys/bus/usb/devices/$path/authorized" ]; then
+		method=authorized; value=$(cat "/sys/bus/usb/devices/$path/authorized" 2>/dev/null || echo 1)
+		[ "$value" = 0 ] && powered=off || powered=on
+	fi
+}
+case "${1:-status}" in
+	status) details; printf '{"power":"%s","method":"%s","path":"%s"}\n' "$powered" "$method" "$path" ;;
+	off)
+		details
+		[ "$powered" = off ] && { echo '{"success":true,"power":"off"}'; exit 0; }
+		[ "$method" != none ] || { echo '{"success":false,"error":"power control unavailable"}'; exit 1; }
+		iface=$($UCI -q get modem-recovery.main.interface 2>/dev/null || echo modem)
+		ifdown "$iface" >/dev/null 2>&1 || true
+		[ -x /etc/init.d/wdtt-client ] && /etc/init.d/wdtt-client stop >/dev/null 2>&1 || true
+		$UCI set "modem-recovery.main.usb_path=$path"; $UCI commit modem-recovery
+		case "$method" in usb-port-disable) echo 1 > "$portdir/disable" ;; authorized) echo 0 > "/sys/bus/usb/devices/$path/authorized" ;; esac
+		mkdir -p "$RUN"; printf '%s\n' off > "$RUN/state"; logger -t modem-power "Modem $path powered off using $method"
+		echo '{"success":true,"power":"off"}' ;;
+	on)
+		details
+		[ "$method" != none ] || { echo '{"success":false,"error":"power control unavailable"}'; exit 1; }
+		case "$method" in usb-port-disable) echo 0 > "$portdir/disable" ;; authorized) echo 1 > "/sys/bus/usb/devices/$path/authorized" ;; esac
+		mkdir -p "$RUN"; printf '%s\n' starting > "$RUN/state"
+		iface=$($UCI -q get modem-recovery.main.interface 2>/dev/null || echo modem)
+		(
+			n=0; while [ "$n" -lt 90 ] && [ ! -e "/sys/bus/usb/devices/$path" ]; do n=$((n + 1)); sleep 1; done
+			[ -x /usr/share/5gmodem/modemswitch.sh ] && /usr/share/5gmodem/modemswitch.sh resolve >/dev/null 2>&1 || true
+			sleep 5; ifup "$iface" >/dev/null 2>&1 || true
+			if [ "$($UCI -q get wdtt-client.main.enabled 2>/dev/null)" = 1 ]; then /etc/init.d/wdtt-client restart >/dev/null 2>&1 || true; fi
+			printf '%s\n' on > "$RUN/state"; logger -t modem-power "Modem $path powered on"
+		) >/dev/null 2>&1 </dev/null &
+		echo '{"success":true,"power":"starting"}' ;;
+	*) echo 'usage: modem-power-control status|off|on' >&2; exit 2 ;;
+esac

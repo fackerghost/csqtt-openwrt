@@ -1,0 +1,9 @@
+#!/bin/sh
+[ -x /usr/bin/podkop ] || exit 0
+uci -q get podkop.wdtt_vpn >/dev/null 2>&1 || {
+	uci set podkop.wdtt_vpn=wdtt_template
+	uci set podkop.wdtt_vpn.connection_type=vpn
+	uci set podkop.wdtt_vpn.wdtt_full_tunnel=1
+	uci commit podkop
+}
+exit 0

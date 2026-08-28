@@ -1,15 +1,15 @@
 # WDTT Client для OpenWrt
 
 Headless-клиент для существующего сервера [ildarmaga/wdtt](https://github.com/ildarmaga/wdtt),
-адаптированный для Huasifei WH3000 Pro (`aarch64_cortex-a53`) и OpenWrt 25.12.4.
+адаптированный для Huasifei WH3000 Pro (`aarch64_cortex-a53`) и OpenWrt 25.12.5.
 
 ## Установка
 
-Скопируйте два файла из `bin/25.12.4/` в `/tmp` роутера:
+Скопируйте пакеты из `bin/25.12.5/huasifei/` в `/tmp` роутера:
 
 ```sh
 apk update
-apk add --allow-untrusted /tmp/wdtt-client-0.3.251-r1.apk /tmp/luci-app-wdtt-1.0-r1.apk
+apk add --allow-untrusted /tmp/wdtt-client-0.3.251-r22.apk /tmp/luci-app-wdtt-1.0-r22.apk /tmp/luci-app-modem-recovery-1.0-r13.apk
 ```
 
 Откройте **LuCI → Службы → WDTT VPN → Настройки** и заполните адрес DTLS
@@ -34,11 +34,22 @@ rule, поэтому default route WireGuard не зацикливает тра�
 Исходное клиентское ядро: `ildarmaga/pwdtt-client`, commit
 `e403980e2632052f331af7ed0b340506374c1f3b`, GPL-3.0.
 
+## Podkop, физическая кнопка и индикация
+
+Интеграция Podkop сохраняет обычную Proxy-секцию пользователя и активирует
+отдельный шаблон `wdtt_vpn` только после WireGuard handshake. На странице
+**Маршруты VPN** доступны оригинальные списки Podkop, пользовательские домены,
+IP и подсети, а также полный маршрут всего `br-lan` через `wdtt_wg`.
+
+Физическая кнопка поддерживает оба механизма событий: стандартный OpenWrt и
+hotplug `luci-app-5gmodem`. В LuCI можно выбрать обработчик. Страница индикации
+позволяет полностью отключить LED с сохранением настройки после перезагрузки.
+
 ## Восстановление мобильного модема
 
-Пакет `luci-app-modem-recovery-1.0-r2.apk` добавляет страницу **LuCI → Службы →
+Пакет `luci-app-modem-recovery-1.0-r13.apk` добавляет страницу **LuCI → Службы →
 Восстановление модема**. Кнопка предназначена для случая, когда после звонка на
 SIM ModemManager показывает подключение, но интерфейс `wwan0` перестаёт принимать
-пакеты. Выполняется аппаратный reset модема, ожидание повторного появления USB,
-подъём `modem2` и проверка связи. Если первый bearer завис, он переподнимается
-ещё один раз. APN, DNS, firewall и маршрутизация пакетом не изменяются.
+пакеты. Поддерживаются ModemManager и `luci-app-5gmodem`, ожидание SIM/MBIM,
+сценарий восстановления после сброса роутера и постоянное отключение/включение
+питания USB-модема. APN, DNS, firewall и маршрутизация пакетом не изменяются.

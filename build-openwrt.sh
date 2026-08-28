@@ -2,8 +2,8 @@
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 WORKDIR=${WORKDIR:-$HOME/codex-openwrt-sdk}
-VERSION=25.12.4
-SDK=openwrt-sdk-25.12.4-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
+VERSION=25.12.5
+SDK=openwrt-sdk-25.12.5-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
 FLAVOR=${FLAVOR:-huasifei}
 
 case "$FLAVOR" in

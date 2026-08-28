@@ -1,5 +1,5 @@
 'use strict';
-'require view'; 'require form'; 'require uci';
+'require view'; 'require form'; 'require uci'; 'require fs';
 'require wdtt.theme18 as theme';
 return view.extend({
  load:function(){return Promise.all([uci.load('network'),uci.load('wdtt-client')]);},
@@ -36,6 +36,9 @@ return view.extend({
  o=l.taboption('led',form.Value,'led_red','Красный канал LED'); o.default='red:status';
  o=l.taboption('led',form.Value,'led_blue','Синий канал LED'); o.default='blue:status';
  o=l.taboption('button',form.Flag,'button_toggle','Кнопка включает и выключает WDTT','Одно нажатие переключает WDTT. Защита от повторного запуска не допускает двойного переключения.'); o.default='1'; o.rmempty=false;
+ o=l.taboption('button',form.ListValue,'button_backend','Обработчик физической кнопки','Авто выбирает hotplug 5gmodem, если он установлен, иначе стандартный обработчик OpenWrt/ModemManager.');
+ o.value('auto','Автоматически'); o.value('modemmanager','OpenWrt / ModemManager'); o.value('5gmodem','luci-app-5gmodem'); o.default='auto'; o.rmempty=false;
+ m.on_after_commit=function(){return fs.exec('/usr/sbin/wdtt-button-setup',['install'])};
  return Promise.resolve(m.render()).then(function(formNode){return E('div',{'class':'wdtt-ui'},[
   theme.style(),theme.hero('Настройки WDTT','Параметры сервера, исходящего интерфейса, TURN-транспорта и локального WireGuard. DNS роутера здесь не изменяется.','⚙'),
   E('div',{'class':'wdtt-grid-3'},[

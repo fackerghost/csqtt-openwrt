@@ -3,6 +3,7 @@
 'require fs';
 'require poll';
 'require ui';
+'require uci';
 'require wdtt.theme18 as theme';
 
 function parse(text) {
@@ -38,11 +39,11 @@ function paint(root,d) {
 }
 
 return view.extend({
- load:function(){return Promise.all([
+ load:function(){return uci.load('wdtt-client').then(function(){return Promise.all([
   fs.exec('/usr/sbin/wdttctl',['podkop','status']).catch(function(){return {stdout:'installed=0\nstate=error\n'}}),
   fs.exec('/usr/sbin/wdttctl',['podkop','ip','modem']).catch(function(){return {stdout:'не определён'}}),
   fs.exec('/usr/sbin/wdttctl',['podkop','ip','vpn']).catch(function(r){return {stdout:(r&&r.stdout)||'VPN не подключён'}})
- ]);},
+ ]);});},
  render:function(data){
   var d=parse(data[0].stdout),modemIp=(data[1].stdout||d.modem_ip||'не определён').trim(),vpnIp=(data[2].stdout||d.vpn_ip||'VPN не подключён').trim();
   var toggle=E('input',{'type':'checkbox'}),toggleText=E('strong',{},d.enabled?'Включена':'Выключена');toggle.checked=d.enabled;toggle.disabled=!d.installed;

@@ -1,6 +1,7 @@
 #!/bin/sh
 
 UCI=/sbin/uci
+MODEM_BUTTONS=/usr/share/5gmodem/buttons.sh
 
 find_button() {
 	i=0
@@ -44,8 +45,46 @@ remove_handler() {
 	/etc/init.d/system reload >/dev/null 2>&1 || true
 }
 
+install_5gmodem_handler() {
+	[ -x "$MODEM_BUTTONS" ] || return 1
+	ref=5gmodem.btn_BTN_0
+	if [ "$($UCI -q get wdtt-client.main.button_5gmodem_installed 2>/dev/null)" != 1 ]; then
+		old=$($UCI -q get "$ref.pressed" 2>/dev/null || true)
+		old_type=$($UCI -q get "$ref.ct_pressed" 2>/dev/null || true)
+		[ -n "$old" ] && $UCI set "wdtt-client.main.button_5gmodem_previous=$old"
+		[ -n "$old_type" ] && $UCI set "wdtt-client.main.button_5gmodem_previous_type=$old_type"
+	fi
+	"$MODEM_BUTTONS" set BTN_0 pressed /usr/sbin/wdtt-button-toggle >/dev/null
+	"$MODEM_BUTTONS" set BTN_0 ct_pressed simple >/dev/null
+	"$MODEM_BUTTONS" set BTN_0 debounce 1 >/dev/null
+	$UCI set wdtt-client.main.button_5gmodem_installed=1
+	$UCI commit wdtt-client
+	# Avoid a double toggle on boards where both button paths work.
+	remove_handler
+}
+
+remove_5gmodem_handler() {
+	[ "$($UCI -q get wdtt-client.main.button_5gmodem_installed 2>/dev/null)" = 1 ] || return 0
+	[ -x "$MODEM_BUTTONS" ] || return 0
+	old=$($UCI -q get wdtt-client.main.button_5gmodem_previous 2>/dev/null || true)
+	old_type=$($UCI -q get wdtt-client.main.button_5gmodem_previous_type 2>/dev/null || true)
+	"$MODEM_BUTTONS" set BTN_0 pressed "$old" >/dev/null
+	"$MODEM_BUTTONS" set BTN_0 ct_pressed "$old_type" >/dev/null
+	$UCI -q delete wdtt-client.main.button_5gmodem_installed
+	$UCI -q delete wdtt-client.main.button_5gmodem_previous
+	$UCI -q delete wdtt-client.main.button_5gmodem_previous_type
+	$UCI commit wdtt-client
+}
+
 case "${1:-install}" in
-	install) install_handler ;;
-	remove) remove_handler ;;
+	install)
+		backend=$($UCI -q get wdtt-client.main.button_backend 2>/dev/null || echo auto)
+		case "$backend" in
+			5gmodem) install_5gmodem_handler || install_handler ;;
+			openwrt|modemmanager) remove_5gmodem_handler; install_handler ;;
+			auto|*) install_5gmodem_handler || install_handler ;;
+		esac
+		;;
+	remove) remove_5gmodem_handler; remove_handler ;;
 	*) echo 'usage: wdtt-button-setup install|remove' >&2; exit 2 ;;
 esac
