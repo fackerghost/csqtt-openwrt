@@ -51,12 +51,12 @@ mkdir -p "$OUT"
 find bin/packages -type f \( \
   -name 'wdtt-client_0.3.251-r22_*.ipk' -o \
   -name 'luci-app-wdtt_1.0-r22_*.ipk' -o \
-  -name 'luci-app-modem-recovery_1.0-r13_*.ipk' \
+  -name 'luci-app-modem-recovery_1.0-r14_*.ipk' \
 \) -exec cp -f {} "$OUT/" \;
 
 find "$OUT" -maxdepth 1 -name 'wdtt-client_0.3.251-r22_*.ipk' | grep -q .
 find "$OUT" -maxdepth 1 -name 'luci-app-wdtt_1.0-r22_*.ipk' | grep -q .
-find "$OUT" -maxdepth 1 -name 'luci-app-modem-recovery_1.0-r13_*.ipk' | grep -q .
+find "$OUT" -maxdepth 1 -name 'luci-app-modem-recovery_1.0-r14_*.ipk' | grep -q .
 
 cd "$ROOT/bin"
 sha256sum "$VERSION"/*.ipk > "SHA256SUMS-$VERSION"

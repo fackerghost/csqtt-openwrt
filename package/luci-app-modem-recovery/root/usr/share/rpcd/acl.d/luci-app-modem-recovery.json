@@ -6,6 +6,7 @@
    "file": {
     "/var/run/modem-recovery/state": [ "read" ],
     "/var/run/modem-recovery/log": [ "read" ],
+    "/etc/modem-recovery.log": [ "read" ],
     "/usr/sbin/modem-recovery-trigger": [ "exec" ],
     "/usr/sbin/modem-power-control": [ "exec" ]
    }

@@ -7,6 +7,7 @@ IGNORE_MM=${4:-0}
 MODE=${5:-start}
 RUN=/var/run/modem-recovery
 LOCK=$RUN.lock
+LOG=/etc/modem-recovery.log
 WATCH_RESTART=0
 
 printf '%s' "$IFACE" | grep -Eq '^[A-Za-z0-9_]{1,15}$' || exit 2
@@ -19,6 +20,8 @@ case "$MODE" in post-reset) IGNORE_MM=1;; *) MODE=start;; esac
 
 mkdir "$LOCK" 2>/dev/null || exit 3
 mkdir -p "$RUN"
+date +%s > "$RUN/started"
+rm -f "$RUN/finished"
 cleanup() {
 	[ "$WATCH_RESTART" -eq 1 ] && /etc/init.d/5gmodem-sessionwatch start >/dev/null 2>&1 || true
 	rmdir "$LOCK" 2>/dev/null
@@ -27,8 +30,12 @@ trap cleanup EXIT INT TERM
 
 state() {
 	printf '%s\n' "$1" > "$RUN/state"
-	printf '%s\n' "$(date '+%Y-%m-%d %H:%M:%S') $1" >> "$RUN/log"
+	printf '%s\n' "$(date '+%Y-%m-%d %H:%M:%S') $1" >> "$LOG"
+	tail -n 200 "$LOG" > "$RUN/log.tmp" && cat "$RUN/log.tmp" > "$LOG"
 	logger -t modem-recovery "$1"
+	case "$1" in
+		online|connected_no_internet|no_modem|no_modemmanager|reset_failed|reset_failed_5gmodem|modem_timeout|subscriber_timeout|interface_timeout) date +%s > "$RUN/finished" ;;
+	esac
 }
 
 iface_status() {
@@ -89,10 +96,10 @@ if [ "$IGNORE_MM" -eq 1 ]; then
 	[ -n "$ACTIVE" ] || { state no_modem; exit 1; }
 	state resetting_5gmodem
 	if [ -x "$ATCMD" ] && [ -n "$AT_PORT" ]; then
-		( "$ATCMD" "$AT_PORT" 'AT+CFUN=1,1' 10 >>"$RUN/log" 2>&1 ) >/dev/null 2>&1 </dev/null &
+		( "$ATCMD" "$AT_PORT" 'AT+CFUN=1,1' 10 >>"$LOG" 2>&1 ) >/dev/null 2>&1 </dev/null &
 	elif [ -x "$RESET" ]; then
-		RESULT=$($RESET usbpower "$ACTIVE" 2>>"$RUN/log")
-		printf '%s\n' "$RESULT" >> "$RUN/log"
+		RESULT=$($RESET usbpower "$ACTIVE" 2>>"$LOG")
+		printf '%s\n' "$RESULT" >> "$LOG"
 		printf '%s' "$RESULT" | grep -q '"success":true' || { state reset_failed_5gmodem; exit 1; }
 	else
 		state reset_failed_5gmodem; exit 1
@@ -123,7 +130,7 @@ else
 	MODEM=$(mmcli -L 2>/dev/null | sed -n 's|.*\(/org/freedesktop/ModemManager1/Modem/[0-9][0-9]*\).*|\1|p' | head -n 1)
 	[ -n "$MODEM" ] || { state no_modem; exit 1; }
 	state resetting
-	mmcli -m "$MODEM" --reset >> "$RUN/log" 2>&1 || { state reset_failed; exit 1; }
+	mmcli -m "$MODEM" --reset >> "$LOG" 2>&1 || { state reset_failed; exit 1; }
 	state waiting_modem
 	n=0
 	while [ "$n" -lt "$WAIT" ]; do
