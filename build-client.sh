@@ -2,11 +2,12 @@
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 WORKDIR=${WORKDIR:-$HOME/codex-wdtt-client}
-GO=$HOME/codex-openwrt-core/go/bin/go
+GO=${GO:-$HOME/codex-openwrt-core/go/bin/go}
+[ -x "$GO" ] || GO=$(command -v go 2>/dev/null || true)
 SOURCE_COMMIT=e403980e2632052f331af7ed0b340506374c1f3b
 VERSION=0.3.251
 
-[ -x "$GO" ] || { echo "Go toolchain not found: $GO" >&2; exit 1; }
+[ -n "$GO" ] && [ -x "$GO" ] || { echo "Go toolchain not found" >&2; exit 1; }
 rm -rf "$WORKDIR/source"
 mkdir -p "$WORKDIR"
 git clone --quiet https://github.com/ildarmaga/pwdtt-client.git "$WORKDIR/source"
