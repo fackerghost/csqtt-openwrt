@@ -302,7 +302,7 @@ stop_client() { $UCI set wdtt-client.main.enabled=0; $UCI commit wdtt-client; /e
 restart_client() { ensure_wireguard_proto; $UCI set wdtt-client.main.enabled=1; $UCI commit wdtt-client; /etc/init.d/wdtt-client restart; }
 autostart() {
     case "${1:-status}" in
-        on|1) $UCI set wdtt-client.main.autostart=1; $UCI commit wdtt-client; /etc/init.d/wdtt-client enable ;;
+        on|1) $UCI set wdtt-client.main.autostart=1; $UCI set wdtt-client.main.enabled=1; $UCI commit wdtt-client; /etc/init.d/wdtt-client enable ;;
         off|0) $UCI set wdtt-client.main.autostart=0; $UCI commit wdtt-client; /etc/init.d/wdtt-client disable ;;
         status) ls /etc/rc.d/S*wdtt-client >/dev/null 2>&1 && echo 1 || echo 0 ;;
         *) die 'autostart on|off|status' ;;

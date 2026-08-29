@@ -25,6 +25,18 @@ route_up() {
     ip -4 rule add priority "$RULE_PRIORITY" uidrange "$uid-$uid" lookup "$table"
 }
 
+wait_route_up() {
+    local wan="$1" table="$2" attempt=0 max_attempts=90
+    while [ "$attempt" -lt "$max_attempts" ]; do
+        route_up "$wan" "$table" && return 0
+        attempt=$((attempt + 1))
+        [ "$attempt" -eq 1 ] && logger -t wdtt-client "interface $wan is not ready, waiting for connectivity"
+        sleep 2
+    done
+    logger -t wdtt-client "interface $wan did not become ready after $((max_attempts * 2)) seconds"
+    return 1
+}
+
 interface_dns() {
     local wan="$1" dns=''
     network_get_dnsserver dns "$wan" 2>/dev/null || dns=''
@@ -44,7 +56,11 @@ interface_dns() {
 start_service() {
     config_load wdtt-client
     local enabled peer password hashes did listen workers captcha obfs mtu wan table iface dns podkop
-    config_get_bool enabled main enabled 0; [ "$enabled" -eq 1 ] || return 0
+    config_get_bool enabled main enabled 0
+    if [ "$enabled" -ne 1 ]; then
+        uci set wdtt-client.main.enabled=1
+        uci commit wdtt-client
+    fi
     config_get peer main peer; config_get password main password; config_get hashes main hashes
     config_get did main device_id openwrt-router; config_get listen main listen 127.0.0.1:9000
     config_get workers main workers 9; config_get captcha main captcha_mode auto
@@ -54,7 +70,7 @@ start_service() {
     config_get iface main wg_iface wdtt-wg
     config_get_bool podkop main podkop_integration 0
     [ -n "$peer" ] && [ -n "$password" ] && [ -n "$hashes" ] || { logger -t wdtt-client 'peer/password/hashes required'; return 1; }
-    route_up "$wan" "$table" || return 1
+    wait_route_up "$wan" "$table" || return 1
     mkdir -p "$RUN"; chown wdtt:wdtt "$RUN"; chmod 0750 "$RUN"
     rm -f "$RUN/state" "$RUN/wg.conf" "$RUN/captcha.json" "$RUN/captcha.token"
     printf '%s\n' starting > "$RUN/state"; chown wdtt:wdtt "$RUN/state"

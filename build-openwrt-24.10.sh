@@ -49,12 +49,12 @@ make \
 OUT=$ROOT/bin/$VERSION
 mkdir -p "$OUT"
 find bin/packages -type f \( \
-  -name 'wdtt-client_0.3.251-r22_*.ipk' -o \
+  -name 'wdtt-client_0.3.251-r23_*.ipk' -o \
   -name 'luci-app-wdtt_1.0-r22_*.ipk' -o \
   -name 'luci-app-modem-recovery_1.0-r14_*.ipk' \
 \) -exec cp -f {} "$OUT/" \;
 
-find "$OUT" -maxdepth 1 -name 'wdtt-client_0.3.251-r22_*.ipk' | grep -q .
+find "$OUT" -maxdepth 1 -name 'wdtt-client_0.3.251-r23_*.ipk' | grep -q .
 find "$OUT" -maxdepth 1 -name 'luci-app-wdtt_1.0-r22_*.ipk' | grep -q .
 find "$OUT" -maxdepth 1 -name 'luci-app-modem-recovery_1.0-r14_*.ipk' | grep -q .
 
