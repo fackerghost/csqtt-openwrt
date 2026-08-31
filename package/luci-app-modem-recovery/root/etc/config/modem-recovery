@@ -1,7 +1,5 @@
 config modem 'main'
 	option interface 'modem'
-	option ignore_modemmanager '0'
+	option ignore_modemmanager '1'
 	option probe_ip '1.1.1.1'
 	option wait_seconds '60'
-	option auto_recover '1'
-	option boot_delay '90'
