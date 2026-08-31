@@ -31,13 +31,12 @@ define Package/luci-app-modem-recovery/install
 	$(INSTALL_DIR) $(1)/usr/share/luci/menu.d $(1)/usr/share/rpcd/acl.d
 	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/config
 	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/modem-recovery/main.js $(1)/www/luci-static/resources/view/modem-recovery/
-	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/modem-recovery/main.js $(1)/www/luci-static/resources/view/modem-recovery/main14.js
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/modem-recovery/main.js $(1)/www/luci-static/resources/view/modem-recovery/main13.js
 	$(INSTALL_DATA) ./root/usr/share/luci/menu.d/luci-app-modem-recovery.json $(1)/usr/share/luci/menu.d/
 	$(INSTALL_DATA) ./root/usr/share/rpcd/acl.d/luci-app-modem-recovery.json $(1)/usr/share/rpcd/acl.d/
 	$(INSTALL_BIN) ./root/usr/sbin/modem-recovery-worker $(1)/usr/sbin/
 	$(INSTALL_BIN) ./root/usr/sbin/modem-recovery-trigger $(1)/usr/sbin/
 	$(INSTALL_BIN) ./root/usr/sbin/modem-power-control $(1)/usr/sbin/
-	$(INSTALL_BIN) ./root/usr/sbin/modem-recovery-boot-check $(1)/usr/sbin/
 	$(INSTALL_BIN) ./root/etc/init.d/modem-recovery $(1)/etc/init.d/
 	$(INSTALL_CONF) ./root/etc/config/modem-recovery $(1)/etc/config/
 endef
