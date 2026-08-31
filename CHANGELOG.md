@@ -3,7 +3,7 @@
 ## v1.1.1 — 2026-08-31
 
 Пакеты: `wdtt-client 0.3.251-r23`, `luci-app-wdtt 1.0-r23`,
-`luci-app-modem-recovery 1.0-r14`.
+`luci-app-modem-recovery 1.0-r15`.
 
 ### Обновление пакетов Huasifei
 
@@ -27,6 +27,8 @@
 
 - Восстановлены APN и автозапуск мобильного интерфейса после сброса конфигурации.
 - Исходящий интерфейс WDTT корректно выбирается как `modem` на Huasifei.
+- Recovery по умолчанию использует backend 5gmodem на Huasifei.
+- При зависшем MBIM выполняется аппаратный USB power-cycle вместо ошибочного состояния `no_modem`.
 
 ### Сборка
 
