@@ -7,7 +7,6 @@ IGNORE_MM=${4:-0}
 MODE=${5:-start}
 RUN=/var/run/modem-recovery
 LOCK=$RUN.lock
-LOG=/etc/modem-recovery.log
 WATCH_RESTART=0
 
 printf '%s' "$IFACE" | grep -Eq '^[A-Za-z0-9_]{1,15}$' || exit 2
@@ -20,8 +19,6 @@ case "$MODE" in post-reset) IGNORE_MM=1;; *) MODE=start;; esac
 
 mkdir "$LOCK" 2>/dev/null || exit 3
 mkdir -p "$RUN"
-date +%s > "$RUN/started"
-rm -f "$RUN/finished"
 cleanup() {
 	[ "$WATCH_RESTART" -eq 1 ] && /etc/init.d/5gmodem-sessionwatch start >/dev/null 2>&1 || true
 	rmdir "$LOCK" 2>/dev/null
@@ -30,12 +27,8 @@ trap cleanup EXIT INT TERM
 
 state() {
 	printf '%s\n' "$1" > "$RUN/state"
-	printf '%s\n' "$(date '+%Y-%m-%d %H:%M:%S') $1" >> "$LOG"
-	tail -n 200 "$LOG" > "$RUN/log.tmp" && cat "$RUN/log.tmp" > "$LOG"
+	printf '%s\n' "$(date '+%Y-%m-%d %H:%M:%S') $1" >> "$RUN/log"
 	logger -t modem-recovery "$1"
-	case "$1" in
-		online|connected_no_internet|no_modem|no_modemmanager|reset_failed|reset_failed_5gmodem|modem_timeout|subscriber_timeout|interface_timeout) date +%s > "$RUN/finished" ;;
-	esac
 }
 
 iface_status() {
@@ -95,11 +88,17 @@ if [ "$IGNORE_MM" -eq 1 ]; then
 	[ -n "$AT_PORT" ] || AT_PORT=$(uci -q get 5gmodem.@5gmodem[0].at_port 2>/dev/null || true)
 	[ -n "$ACTIVE" ] || { state no_modem; exit 1; }
 	state resetting_5gmodem
-	if [ -x "$ATCMD" ] && [ -n "$AT_PORT" ]; then
-		( "$ATCMD" "$AT_PORT" 'AT+CFUN=1,1' 10 >>"$LOG" 2>&1 ) >/dev/null 2>&1 </dev/null &
+	POWER_CYCLED=0
+	if [ -x /usr/sbin/modem-power-control ] && /usr/sbin/modem-power-control status 2>/dev/null | grep -q '"method":"\(usb-port-disable\|authorized\)"'; then
+		/usr/sbin/modem-power-control off >>"$RUN/log" 2>&1 || { state reset_failed_5gmodem; exit 1; }
+		sleep 5
+		/usr/sbin/modem-power-control on >>"$RUN/log" 2>&1 || { state reset_failed_5gmodem; exit 1; }
+		POWER_CYCLED=1
+	elif [ -x "$ATCMD" ] && [ -n "$AT_PORT" ]; then
+		( "$ATCMD" "$AT_PORT" 'AT+CFUN=1,1' 10 >>"$RUN/log" 2>&1 ) >/dev/null 2>&1 </dev/null &
 	elif [ -x "$RESET" ]; then
-		RESULT=$($RESET usbpower "$ACTIVE" 2>>"$LOG")
-		printf '%s\n' "$RESULT" >> "$LOG"
+		RESULT=$($RESET usbpower "$ACTIVE" 2>>"$RUN/log")
+		printf '%s\n' "$RESULT" >> "$RUN/log"
 		printf '%s' "$RESULT" | grep -q '"success":true' || { state reset_failed_5gmodem; exit 1; }
 	else
 		state reset_failed_5gmodem; exit 1
@@ -108,10 +107,10 @@ if [ "$IGNORE_MM" -eq 1 ]; then
 	n=0
 	# atcmd.sh may wait for another process holding the AT port (up to 25 s).
 	# Keep this window longer so a queued reset is not reported as failed.
-	while [ "$n" -lt 45 ] && [ -e "/sys/bus/usb/devices/$ACTIVE" ]; do
+	while [ "$POWER_CYCLED" -eq 0 ] && [ "$n" -lt 45 ] && [ -e "/sys/bus/usb/devices/$ACTIVE" ]; do
 		n=$((n + 1)); sleep 1
 	done
-	[ ! -e "/sys/bus/usb/devices/$ACTIVE" ] || { state reset_failed_5gmodem; exit 1; }
+	[ "$POWER_CYCLED" -eq 1 ] || [ ! -e "/sys/bus/usb/devices/$ACTIVE" ] || { state reset_failed_5gmodem; exit 1; }
 	n=0
 	while [ "$n" -lt "$WAIT" ]; do
 		[ -e "/sys/bus/usb/devices/$ACTIVE" ] && [ -e "$(uci -q get network.$IFACE.device 2>/dev/null)" ] && break
@@ -130,7 +129,7 @@ else
 	MODEM=$(mmcli -L 2>/dev/null | sed -n 's|.*\(/org/freedesktop/ModemManager1/Modem/[0-9][0-9]*\).*|\1|p' | head -n 1)
 	[ -n "$MODEM" ] || { state no_modem; exit 1; }
 	state resetting
-	mmcli -m "$MODEM" --reset >> "$LOG" 2>&1 || { state reset_failed; exit 1; }
+	mmcli -m "$MODEM" --reset >> "$RUN/log" 2>&1 || { state reset_failed; exit 1; }
 	state waiting_modem
 	n=0
 	while [ "$n" -lt "$WAIT" ]; do
