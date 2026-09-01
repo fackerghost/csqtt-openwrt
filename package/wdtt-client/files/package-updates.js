@@ -1,0 +1,32 @@
+'use strict';
+'require view';
+'require fs';
+'require uci';
+'require ui';
+'require wdtt.theme18 as theme';
+
+var labels={'wdtt-client':'Клиент WDTT','luci-app-wdtt':'Приложение LuCI','luci-app-modem-recovery':'Восстановление модема'};
+function parse(raw){return (raw||'').trim().split('\n').filter(Boolean).map(function(line){var p=line.split('|');return {pkg:p[0],installed:p[1],available:p[2],state:p[3],asset:p[4],tag:p[5]}})}
+function badge(x){var color=x.state==='available'?'#f59e0b':(x.state==='current'?'#22c55e':'#94a3b8');var text=x.state==='available'?'Доступно обновление':(x.state==='current'?'Актуальная версия':(x.state==='unchecked'?'Проверка обновления…':'APK отсутствует'));return E('span',{'style':'color:'+color+';font-weight:750'},text)}
+return view.extend({
+ load:function(){return uci.load('wdtt-updater')},
+ render:function(){
+  var token=uci.get('wdtt-updater','main','token')||'',repo=uci.get('wdtt-updater','main','repository')||'DanilaJonson/wdtt-openwrt';
+  var tokenInput=E('input',{'class':'cbi-input-password','type':'password','value':token,'placeholder':'github_pat_…','style':'width:100%'});
+  var status=E('div',{'class':'wdtt-card','style':'margin-top:14px'},[E('div',{'style':'display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap'},[E('div',{'class':'wdtt-card-title'},'Состояние пакетов'),E('div',{'id':'upd-last','class':'wdtt-card-sub'},'Последняя проверка: ещё не выполнялась')]),E('div',{'id':'upd-content','class':'wdtt-card-sub','style':'margin-top:12px'},'Загрузка установленных версий…')]);
+  var check=E('button',{'class':'btn cbi-button cbi-button-action'},'Проверить обновления'),all=E('button',{'class':'btn cbi-button cbi-button-positive','style':'margin-left:8px'},'Обновить всё');
+  var access=token?E('div',{'class':'wdtt-note','style':'display:flex;justify-content:space-between;align-items:center;gap:12px'},[E('span',{},'✓ Приватный GitHub подключён'),E('button',{'id':'upd-change-token','class':'btn cbi-button'},'Изменить доступ')]):E('div',{'class':'wdtt-card','id':'upd-access'},[E('div',{'class':'wdtt-card-title'},'Подключить приватный GitHub'),E('div',{'class':'wdtt-card-sub'},'Для публичного репозитория token не требуется. Для приватного создайте fine-grained token с правом Contents: Read.'),E('label',{'style':'display:block;margin:14px 0 6px;font-weight:700'},'Token'),tokenInput,E('button',{'id':'upd-save','class':'btn cbi-button cbi-button-apply','style':'margin-top:12px'},'Подключить')]);
+  var root=E('div',{'class':'wdtt-ui'},[theme.style(),E('style',{},'.upd-head{padding:26px;border-radius:20px;background:linear-gradient(135deg,#082f49,#164e63 55%,#0f766e);color:#fff;margin-bottom:14px;border:1px solid rgba(103,232,249,.22)}.upd-title{font-size:26px;font-weight:780}.upd-sub{color:#bae6fd;margin-top:7px}.upd-device{display:inline-flex;margin-top:15px;padding:7px 11px;border-radius:999px;background:rgba(255,255,255,.12);font-size:12px}.upd-actions{display:flex;gap:9px;flex-wrap:wrap;margin:14px 0}.upd-actions .btn{min-width:180px}'),E('div',{'class':'upd-head'},[E('div',{'class':'upd-title'},'Обновление Huasifei'),E('div',{'class':'upd-sub'},'Клиент, интерфейс LuCI и восстановление модема — отдельно и безопасно.'),E('div',{'class':'upd-device'},'Huasifei WH3000 Pro · OpenWrt 25.12')]),access,E('div',{'class':'upd-actions'},[check,all]),status,E('div',{'class':'wdtt-note','style':'margin-top:14px'},'Перед установкой файл сверяется с SHA-256 из GitHub. Настройки пакетов сохраняются.'),theme.footer()]);
+  function busy(on){check.disabled=on;all.disabled=on}
+  function draw(rows){var box=root.querySelector('#upd-content');box.className='';box.replaceChildren(E('div',{'class':'wdtt-grid-3'},rows.map(function(x){
+   var b=E('button',{'class':'btn cbi-button cbi-button-action'},'Установить');if(x.state!=='available')b.setAttribute('disabled','');
+   b.addEventListener('click',function(){busy(true);b.disabled=true;fs.exec('/usr/sbin/wdtt-package-updater',['install',x.pkg]).then(function(r){if(r.code)throw new Error((r.stderr||r.stdout).trim());ui.addNotification(null,E('p',{},r.stdout.trim()),'info');return runCheck()}).catch(function(e){ui.addNotification(null,E('p',{},e.message||String(e)),'error')}).finally(function(){busy(false)})});
+   var release=x.available?x.available:(x.state==='unchecked'?'проверяется':'файл не загружен');return theme.card(labels[x.pkg]||x.pkg,'Установлено: '+(x.installed||'—'),E('div',{},[badge(x),E('div',{'style':'margin:8px 0 12px;color:#cbd5e1'},'В релизе: '+release),b]))
+  })))}
+  function runCheck(){busy(true);root.querySelector('#upd-last').textContent='Проверка GitHub…';return fs.exec('/usr/sbin/wdtt-package-updater',['check']).then(function(r){if(r.code)throw new Error((r.stderr||r.stdout||'Ошибка проверки').trim());draw(parse(r.stdout));root.querySelector('#upd-last').textContent='Последняя проверка: '+new Date().toLocaleString()}).catch(function(e){root.querySelector('#upd-last').textContent='Последняя проверка: ошибка';ui.addNotification(null,E('p',{},e.message||String(e)),'error')}).finally(function(){busy(false)})}
+  var save=root.querySelector('#upd-save');if(save)save.addEventListener('click',function(ev){var b=ev.currentTarget,value=tokenInput.value.trim();b.disabled=true;fs.exec('/usr/sbin/wdtt-package-updater',['token-set',value]).then(function(r){if(r.code)throw new Error((r.stderr||r.stdout).trim());location.reload()}).catch(function(e){b.disabled=false;ui.addNotification(null,E('p',{},e.message||String(e)),'error')})});
+  var change=root.querySelector('#upd-change-token');if(change)change.addEventListener('click',function(){fs.exec('/usr/sbin/wdtt-package-updater',['token-clear']).then(function(r){if(r.code)throw new Error((r.stderr||r.stdout).trim());location.reload()}).catch(function(e){ui.addNotification(null,E('p',{},e.message||String(e)),'error')})});
+  check.addEventListener('click',runCheck);all.addEventListener('click',function(){busy(true);fs.exec('/usr/sbin/wdtt-package-updater',['install-all']).then(function(r){if(r.code)throw new Error((r.stderr||r.stdout).trim());ui.addNotification(null,E('p',{},r.stdout.trim()),'info');return runCheck()}).catch(function(e){ui.addNotification(null,E('p',{},e.message||String(e)),'error')}).finally(function(){busy(false)})});
+  fs.exec('/usr/sbin/wdtt-package-updater',['local']).then(function(r){if(!r.code)draw(parse(r.stdout));return runCheck()});return root;
+ },handleSave:null,handleSaveApply:null,handleReset:null
+});

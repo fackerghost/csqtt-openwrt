@@ -1,0 +1,13 @@
+{
+ "wdtt-package-updater": {
+  "description": "WDTT package updates for Huasifei",
+  "read": {
+   "uci": [ "wdtt-updater" ],
+   "file": { "/usr/sbin/wdtt-package-updater": [ "exec" ] }
+  },
+  "write": {
+   "uci": [ "wdtt-updater" ],
+   "file": { "/usr/sbin/wdtt-package-updater": [ "exec" ] }
+  }
+ }
+}

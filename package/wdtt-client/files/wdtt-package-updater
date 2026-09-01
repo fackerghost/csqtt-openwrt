@@ -1,0 +1,103 @@
+#!/bin/sh
+set -eu
+
+UCI=/sbin/uci
+RUN=/tmp/wdtt-package-updater
+API=https://api.github.com
+PACKAGES='wdtt-client luci-app-wdtt luci-app-modem-recovery'
+
+cfg() { $UCI -q get "wdtt-updater.main.$1" 2>/dev/null || printf '%s' "$2"; }
+repo() { cfg repository DanilaJonson/wdtt-openwrt; }
+token() { cfg token ''; }
+fetch() {
+	local url=$1 out=$2 tok
+	tok=$(token)
+	if [ -n "$tok" ]; then
+		curl -fsSL --connect-timeout 10 --max-time 90 -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $tok" -H "X-GitHub-Api-Version: 2022-11-28" "$url" -o "$out"
+	else
+		curl -fsSL --connect-timeout 10 --max-time 90 -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28" "$url" -o "$out"
+	fi
+}
+fetch_asset() {
+	local url=$1 out=$2 tok
+	tok=$(token)
+	if [ -n "$tok" ]; then
+		curl -fsSL --connect-timeout 10 --max-time 180 -H "Accept: application/octet-stream" -H "Authorization: Bearer $tok" -H "X-GitHub-Api-Version: 2022-11-28" "$url" -o "$out"
+	else
+		curl -fsSL --connect-timeout 10 --max-time 180 -H "Accept: application/octet-stream" -H "X-GitHub-Api-Version: 2022-11-28" "$url" -o "$out"
+	fi
+}
+installed_version() {
+	local line
+	line=$(apk list --installed "$1" 2>/dev/null | head -n1 || true)
+	[ -n "$line" ] || { printf '%s' 'not-installed'; return; }
+	line=${line#"$1"-}; printf '%s' "${line%% *}"
+}
+asset_package() {
+	case "$1" in
+		wdtt-client-*-huasifei.apk|wdtt-client-*.apk) printf '%s' wdtt-client ;;
+		luci-app-wdtt-*-huasifei.apk|luci-app-wdtt-*.apk) printf '%s' luci-app-wdtt ;;
+		luci-app-modem-recovery-*.apk) printf '%s' luci-app-modem-recovery ;;
+		*) return 1 ;;
+	esac
+}
+asset_version() { local name=$1 pkg=$2; name=${name#"$pkg"-}; name=${name%-huasifei.apk}; name=${name%.apk}; printf '%s' "$name"; }
+refresh() {
+	mkdir -p "$RUN"; rm -f "$RUN/release.json" "$RUN/assets.tsv" "$RUN/status.tsv"
+	board=$(ubus call system board 2>/dev/null | jsonfilter -e '@.board_name' 2>/dev/null || true)
+	case "$board" in huasifei,wh3000-pro*) ;; *) echo 'error|Обновление доступно только для Huasifei WH3000 Pro.' >&2; return 1;; esac
+	if ! fetch "$API/repos/$(repo)/releases/latest" "$RUN/release.json"; then
+		echo 'error|Не удалось получить релиз GitHub. Для приватного репозитория сохраните token с правом Contents: Read.' >&2; return 1
+	fi
+	jsonfilter -i "$RUN/release.json" -e '@.assets[*].name' > "$RUN/names"
+	index=0
+	while IFS= read -r name; do
+		url=$(jsonfilter -i "$RUN/release.json" -e "@.assets[$index].url" 2>/dev/null || true)
+		digest=$(jsonfilter -i "$RUN/release.json" -e "@.assets[$index].digest" 2>/dev/null || true)
+		index=$((index+1))
+		pkg=$(asset_package "$name" 2>/dev/null || true); [ -n "$pkg" ] || continue
+		printf '%s\t%s\t%s\t%s\n' "$pkg" "$name" "$url" "$digest" >> "$RUN/assets.tsv"
+	done < "$RUN/names"
+	tag=$(jsonfilter -i "$RUN/release.json" -e '@.tag_name' 2>/dev/null || true)
+	for pkg in $PACKAGES; do
+		installed=$(installed_version "$pkg")
+		line=$(awk -F '\t' -v p="$pkg" '$1==p{print; exit}' "$RUN/assets.tsv" 2>/dev/null || true)
+		if [ -z "$line" ]; then printf '%s|%s||missing||%s\n' "$pkg" "$installed" "$tag"; continue; fi
+		name=$(printf '%s' "$line" | cut -f2); available=$(asset_version "$name" "$pkg")
+		if [ "$installed" = not-installed ]; then state=available
+		else cmp=$(apk version -t "$installed" "$available" 2>/dev/null || echo '?'); [ "$cmp" = '<' ] && state=available || state=current; fi
+		printf '%s|%s|%s|%s|%s|%s\n' "$pkg" "$installed" "$available" "$state" "$name" "$tag"
+	done | tee "$RUN/status.tsv"
+}
+install_one() {
+	local pkg=$1 line name url digest file actual
+	printf '%s\n' "$PACKAGES" | tr ' ' '\n' | grep -qx "$pkg" || { echo 'Недопустимое имя пакета' >&2; return 2; }
+	refresh >/dev/null
+	line=$(awk -F '\t' -v p="$pkg" '$1==p{print; exit}' "$RUN/assets.tsv" 2>/dev/null || true)
+	[ -n "$line" ] || { echo "APK для $pkg отсутствует в последнем релизе" >&2; return 1; }
+	name=$(printf '%s' "$line" | cut -f2); url=$(printf '%s' "$line" | cut -f3); digest=$(printf '%s' "$line" | cut -f4)
+	case "$digest" in sha256:*) ;; *) echo "GitHub не предоставил SHA-256 для $name" >&2; return 1;; esac
+	file="$RUN/$name"; rm -f "$file"; fetch_asset "$url" "$file"
+	actual=$(sha256sum "$file" | cut -d' ' -f1); [ "$actual" = "${digest#sha256:}" ] || { rm -f "$file"; echo 'Контрольная сумма APK не совпала' >&2; return 1; }
+	apk add --allow-untrusted "$file"
+	rm -f "$file"; echo "$pkg успешно обновлён до $(installed_version "$pkg")"
+}
+local_status() {
+	for pkg in $PACKAGES; do printf '%s|%s||unchecked||\n' "$pkg" "$(installed_version "$pkg")"; done
+}
+token_set() {
+	local value=${1:-}
+	[ "${#value}" -ge 20 ] && printf '%s' "$value" | grep -Eq '^[A-Za-z0-9_]+$' || { echo 'Некорректный формат GitHub token' >&2; return 2; }
+	$UCI set "wdtt-updater.main.token=$value"; $UCI commit wdtt-updater; chmod 0600 /etc/config/wdtt-updater
+	echo 'GitHub token сохранён'
+}
+token_clear() { $UCI set 'wdtt-updater.main.token='; $UCI commit wdtt-updater; chmod 0600 /etc/config/wdtt-updater; echo 'GitHub token удалён'; }
+case "${1:-status}" in
+	status|check) refresh ;;
+	local) local_status ;;
+	token-set) token_set "${2:-}" ;;
+	token-clear) token_clear ;;
+	install) install_one "${2:-}" ;;
+	install-all) for p in $PACKAGES; do install_one "$p"; done ;;
+	*) echo 'Использование: wdtt-package-updater local|check|token-set TOKEN|token-clear|install PACKAGE|install-all' >&2; exit 2 ;;
+esac

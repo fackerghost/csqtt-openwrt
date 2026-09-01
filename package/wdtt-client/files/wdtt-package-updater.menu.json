@@ -1,0 +1,8 @@
+{
+ "admin/modem/wdtt-updates": {
+  "title": "Проверка пакетов",
+  "order": 41,
+  "action": { "type": "view", "path": "wdtt/package-updates26" },
+  "depends": { "acl": [ "wdtt-package-updater" ] }
+ }
+}
