@@ -5,6 +5,7 @@ UCI=/sbin/uci
 RUN=/tmp/wdtt-package-updater
 API=https://api.github.com
 PACKAGES='wdtt-client luci-app-wdtt luci-app-modem-recovery'
+INSTALL_ORDER='luci-app-wdtt luci-app-modem-recovery wdtt-client'
 
 cfg() { $UCI -q get "wdtt-updater.main.$1" 2>/dev/null || printf '%s' "$2"; }
 repo() { cfg repository DanilaJonson/wdtt-openwrt; }
@@ -43,6 +44,7 @@ asset_package() {
 }
 asset_version() { local name=$1 pkg=$2; name=${name#"$pkg"-}; name=${name%-huasifei.apk}; name=${name%.apk}; printf '%s' "$name"; }
 refresh() {
+	local board index name url digest pkg tag installed line available state cmp
 	mkdir -p "$RUN"; rm -f "$RUN/release.json" "$RUN/assets.tsv" "$RUN/status.tsv"
 	board=$(ubus call system board 2>/dev/null | jsonfilter -e '@.board_name' 2>/dev/null || true)
 	case "$board" in huasifei,wh3000-pro*) ;; *) echo 'error|Обновление доступно только для Huasifei WH3000 Pro.' >&2; return 1;; esac
@@ -98,6 +100,6 @@ case "${1:-status}" in
 	token-set) token_set "${2:-}" ;;
 	token-clear) token_clear ;;
 	install) install_one "${2:-}" ;;
-	install-all) for p in $PACKAGES; do install_one "$p"; done ;;
+	install-all) for p in $INSTALL_ORDER; do install_one "$p"; done ;;
 	*) echo 'Использование: wdtt-package-updater local|check|token-set TOKEN|token-clear|install PACKAGE|install-all' >&2; exit 2 ;;
 esac
