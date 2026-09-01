@@ -79,6 +79,18 @@ podkop_wait_singbox() {
     done
     return 1
 }
+podkop_wait_split() {
+    local section=$1 dev=$2 n=0 config=/etc/sing-box/config.json
+    while [ "$n" -lt 60 ]; do
+        if pidof sing-box >/dev/null 2>&1 &&
+            grep -Fq "\"tag\": \"$section-out\"" "$config" 2>/dev/null &&
+            grep -Fq "\"bind_interface\": \"$dev\"" "$config" 2>/dev/null; then
+            return 0
+        fi
+        n=$((n+1)); sleep 2
+    done
+    return 1
+}
 podkop_split_section() {
     local section
     config_load wdtt-client; config_get section main podkop_vpn_section wdtt_vpn
@@ -101,11 +113,24 @@ podkop_split_vpn() {
         done
     fi
     $UCI commit podkop; printf '%s\n' "$section" > "$PODKOP_ACTIVE"
-    if /etc/init.d/podkop restart >/dev/null 2>&1 && podkop_wait_singbox; then podkop_guard || true; podkop_state vpn; podkop_unlock; logger -t wdtt-client "Podkop split routing enabled: proxy=$proxy_section vpn=$section"; return 0; fi
-    $UCI set "podkop.$section=wdtt_template"; $UCI -q delete "podkop.$section.interface"; $UCI commit podkop; /etc/init.d/podkop restart >/dev/null 2>&1 || true; rm -f "$PODKOP_ACTIVE"; podkop_state error; podkop_unlock; return 1
+    if /etc/init.d/podkop restart >/dev/null 2>&1 && podkop_wait_split "$section" "$dev"; then podkop_guard || true; podkop_state vpn; podkop_unlock; logger -t wdtt-client "Podkop split routing enabled: proxy=$proxy_section vpn=$section"; return 0; fi
+    $UCI set "podkop.$section=wdtt_template"; $UCI -q delete "podkop.$section.interface"; $UCI commit podkop; /etc/init.d/podkop restart >/dev/null 2>&1 || true; rm -f "$PODKOP_ACTIVE"; podkop_state error; podkop_unlock; logger -t wdtt-client 'Podkop split routing failed; Proxy restored'; return 1
 }
-podkop_lock() { mkdir -p /var/lock; mkdir "$PODKOP_LOCK" 2>/dev/null; }
-podkop_unlock() { rmdir "$PODKOP_LOCK" 2>/dev/null || true; }
+podkop_lock() {
+    local owner
+    mkdir -p /var/lock
+    if mkdir "$PODKOP_LOCK" 2>/dev/null; then
+        printf '%s\n' "$$" > "$PODKOP_LOCK/pid"
+        return 0
+    fi
+    owner=$(cat "$PODKOP_LOCK/pid" 2>/dev/null || true)
+    [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null && return 1
+    rm -f "$PODKOP_LOCK/pid" 2>/dev/null || true
+    rmdir "$PODKOP_LOCK" 2>/dev/null || return 1
+    mkdir "$PODKOP_LOCK" 2>/dev/null || return 1
+    printf '%s\n' "$$" > "$PODKOP_LOCK/pid"
+}
+podkop_unlock() { rm -f "$PODKOP_LOCK/pid" 2>/dev/null || true; rmdir "$PODKOP_LOCK" 2>/dev/null || true; }
 podkop_vpn() {
     local enabled section dev active_section split
     config_load wdtt-client; config_get_bool enabled main podkop_integration 0; [ "$enabled" -eq 1 ] || return 0
