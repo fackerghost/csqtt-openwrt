@@ -57,10 +57,7 @@ start_service() {
     config_load wdtt-client
     local enabled peer password hashes did listen workers captcha obfs mtu wan table iface dns podkop
     config_get_bool enabled main enabled 0
-    if [ "$enabled" -ne 1 ]; then
-        uci set wdtt-client.main.enabled=1
-        uci commit wdtt-client
-    fi
+    [ "$enabled" -eq 1 ] || { logger -t wdtt-client 'Start skipped: WDTT is disabled in configuration'; return 0; }
     config_get peer main peer; config_get password main password; config_get hashes main hashes
     config_get did main device_id openwrt-router; config_get listen main listen 127.0.0.1:9000
     config_get workers main workers 9; config_get captcha main captcha_mode auto
