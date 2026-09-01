@@ -42,7 +42,7 @@ if [ "$FLAVOR" = generic ]; then
 fi
 rm -f tmp/.packageinfo tmp/.packagedeps tmp/.packageauxvars tmp/.packageusergroup tmp/.config-package.in tmp/info/.files-packageinfo*
 make defconfig
-make package/wdtt-client/compile V=s -j2
+make -C package/wdtt-client compile TOPDIR="$PWD" V=s
 make -C package/luci-app-wdtt compile TOPDIR="$PWD" V=s
 if [ "$FLAVOR" = huasifei ]; then
   make -C package/luci-app-modem-recovery compile TOPDIR="$PWD" V=s
