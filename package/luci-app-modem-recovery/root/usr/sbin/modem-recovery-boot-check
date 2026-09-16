@@ -1,6 +1,6 @@
 #!/bin/sh
 
-IFACE=${1:-modem2}
+IFACE=${1:-modem}
 PROBE=${2:-1.1.1.1}
 DELAY=${3:-90}
 
