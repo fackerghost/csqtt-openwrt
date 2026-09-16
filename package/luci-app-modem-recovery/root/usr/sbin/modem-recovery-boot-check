@@ -3,6 +3,13 @@
 IFACE=${1:-modem}
 PROBE=${2:-1.1.1.1}
 DELAY=${3:-90}
+RUN=/var/run/modem-recovery
+
+log_event() {
+	mkdir -p "$RUN"
+	printf '%s\n' "$(date '+%Y-%m-%d %H:%M:%S') $1" >> "$RUN/log"
+	logger -t modem-recovery "$1"
+}
 
 case "$DELAY" in *[!0-9]*|'') DELAY=90;; esac
 [ "$DELAY" -ge 30 ] 2>/dev/null || DELAY=30
@@ -13,9 +20,9 @@ NET=$(ubus call "network.interface.$IFACE" status 2>/dev/null)
 L3=$(printf '%s' "$NET" | jsonfilter -e '@.l3_device')
 if [ -n "$L3" ] && ip -4 route show default dev "$L3" | grep -q . &&
 	ping -I "$L3" -c 2 -W 3 "$PROBE" >/dev/null 2>&1; then
-	logger -t modem-recovery 'boot check: internet is online'
+	log_event 'boot check: internet is online'
 	exit 0
 fi
 
-logger -t modem-recovery 'boot check: no internet, starting recovery'
+log_event 'boot check: no internet, starting recovery'
 /usr/sbin/modem-recovery-trigger start

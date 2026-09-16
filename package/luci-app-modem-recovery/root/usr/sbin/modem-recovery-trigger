@@ -15,10 +15,13 @@ case "${1:-}" in
 		[ "$up" = true ] && [ -n "$l3" ] || { echo interface_down; exit 0; }
 		ping -I "$l3" -c 1 -W 1 "$probe" >/dev/null 2>&1 && echo live_online || echo live_offline
 		;;
+	log)
+		[ ! -f /var/run/modem-recovery/log ] || tail -n 200 /var/run/modem-recovery/log
+		;;
 	start|post-reset)
 		[ ! -d /var/run/modem-recovery.lock ] || { echo 'recovery already running' >&2; exit 1; }
 		printf '%s\n' "$1" > /var/run/modem-recovery.trigger
 		/etc/init.d/modem-recovery restart
 		;;
-	*) echo 'usage: modem-recovery-trigger status|start|post-reset' >&2; exit 2;;
+	*) echo 'usage: modem-recovery-trigger status|log|start|post-reset' >&2; exit 2;;
 esac
