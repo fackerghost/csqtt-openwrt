@@ -126,13 +126,14 @@ while :; do
 				mode=red; reason=$([ "$modem" = 1 ] && echo no_packet_flow || echo modem_missing)
 			else
 				case "$wdtt_state" in
-					error|tun_error) mode=red_blink; reason=wdtt_error ;;
+					error|wg_error) mode=red_blink; reason=wdtt_error ;;
 					*)
 						if [ "$client_enabled" = 1 ]; then
-							TUN_IFACE=$(printf '%s' "$WG_RAW" | tr '-' '_')
-							workers=$(jsonfilter -i "$RUN/stats.json" -e '@.workers' 2>/dev/null || echo 0)
-							[ "$wdtt_state" = tunnel_up ] && ip link show dev "$TUN_IFACE" >/dev/null 2>&1 && [ "${workers:-0}" -gt 0 ] && handshake=1
-							if [ "$handshake" = 1 ]; then mode=purple; reason=wdtt_tunnel
+							WG_IFACE=$(printf '%s' "$WG_RAW" | tr '-' '_')
+							latest=$(wg show "$WG_IFACE" latest-handshakes 2>/dev/null | awk '$2>m{m=$2} END{print m+0}')
+							now=$(date +%s)
+							[ "$latest" -gt 0 ] 2>/dev/null && [ $((now-latest)) -le 180 ] && handshake=1
+							if [ "$handshake" = 1 ]; then mode=purple; reason=wdtt_wireguard
 							else mode=blue_blink; reason=wdtt_starting
 							fi
 						else

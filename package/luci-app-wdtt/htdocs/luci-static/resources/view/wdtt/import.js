@@ -1,12 +1,10 @@
 'use strict';
 'require view'; 'require uci'; 'require ui';
-'require wdtt.theme21 as theme';
+'require wdtt.theme18 as theme';
 
 function decodeLink(value) {
- var text=(value||'').trim();
- if(text.slice(0,8).toLowerCase()==='csqtt://') return decodeCsqttLink(text);
- var prefix='wdtt://';
- if (text.slice(0,prefix.length).toLowerCase()!==prefix) throw new Error('Ссылка должна начинаться с csqtt:// или wdtt://');
+ var text=(value||'').trim(), prefix='wdtt://';
+ if (text.slice(0,prefix.length).toLowerCase()!==prefix) throw new Error('Ссылка должна начинаться с wdtt://');
  var raw=text.slice(prefix.length).replace(/\s+/g,''), bin;
  try { bin=atob(raw); } catch(e) { throw new Error('Некорректный Base64 в WDTT-ссылке'); }
  var bytes=new Uint8Array(bin.length);
@@ -19,25 +17,6 @@ function decodeLink(value) {
  if(!Number.isInteger(port) || port<1 || port>65535) throw new Error('Некорректный DTLS-порт');
  return {name:String(data.name||''), peer:(String(data.ip).indexOf(':')>=0?'['+String(data.ip)+']':String(data.ip))+':'+port,
   password:String(data.pass), hashes:String(data.hash), subscription:String(data.sub||'')};
-}
-
-function decodeCsqttLink(text) {
- var rest=text.slice(8), host='', port=0, password='', hashes=[];
- if(rest.toLowerCase().slice(0,8)==='connect?') {
-  var query=rest.slice(8).replace(/&amp;/g,'&'), values={};
-  query.split(/[&;]/).forEach(function(part){var p=part.indexOf('=');if(p>0)values[part.slice(0,p).toLowerCase()]=part.slice(p+1)});
-  function dec(v){try{return decodeURIComponent(String(v||'').replace(/\+/g,'%2B'))}catch(e){throw new Error('Некорректное кодирование csqtt:// ссылки')}}
-  if(dec(values.v)!=='2')throw new Error('Поддерживается версия csqtt:// v2');
-  host=dec(values.host);port=Number(dec(values.peer));password=dec(values.password);
-  if(values.hashes)hashes=String(values.hashes).split('+').map(dec);
- } else {
-  var legacy=rest.match(/^([^@]+)@\[?([^\]]+)\]?:(\d+)$/);
-  if(!legacy)throw new Error('Некорректная csqtt:// ссылка');
-  try{password=decodeURIComponent(legacy[1]);host=legacy[2];port=Number(legacy[3])}catch(e){throw new Error('Некорректная csqtt:// ссылка')}
- }
- if(!host||!password||!Number.isInteger(port)||port<1||port>65535)throw new Error('В ссылке отсутствует сервер, порт или пароль');
- hashes=hashes.map(function(h){return extractHashes(h)[0]});
- return {name:'CSQTT',peer:(host.indexOf(':')>=0?'['+host+']':host)+':'+port,password:password,hashes:hashes.join(','),subscription:''};
 }
 
 function extractHashes(value) {
@@ -57,7 +36,7 @@ function extractHashes(value) {
 return view.extend({
  load:function(){return uci.load('wdtt-client')},
  render:function(){
-  var input=E('textarea',{'rows':6,'style':'font-family:monospace','placeholder':'csqtt://connect?v=2&host=…','autocomplete':'off','spellcheck':'false'});
+  var input=E('textarea',{'rows':6,'style':'font-family:monospace','placeholder':'wdtt://…','autocomplete':'off','spellcheck':'false'});
   var info=E('p',{'style':'opacity:.75'},'Ссылка обрабатывается только в браузере. Пароль будет записан в закрытую конфигурацию UCI и не выводится после импорта.');
   var button=E('button',{'class':'btn cbi-button cbi-button-action'},'Импортировать');
   button.addEventListener('click',ui.createHandlerFn(this,function(){
@@ -90,9 +69,9 @@ return view.extend({
    }).catch(function(e){ui.addNotification(null,E('p',{},e.message||String(e)),'error')}).finally(function(){vkButton.disabled=false});
   }));
   return E('div',{'class':'wdtt-ui'},[
-   theme.style(), theme.hero('Импорт CSQTT и VK-хэши','Добавление сервера и ссылок на звонки без ручного разбора параметров.','↧'),
+   theme.style(), theme.hero('Импорт и VK-хэши','Добавление сервера и ссылок на звонки без ручного разбора параметров.','↧'),
    E('div',{'class':'wdtt-grid'},[
-    theme.card('Импорт CSQTT-ссылки','Поддерживаются новые ссылки csqtt:// и старые wdtt:// для плавного обновления.',[
+    theme.card('Импорт WDTT-ссылки','Адрес сервера, DTLS-порт, пароль и хэши заполнятся автоматически.',[
      input,info,E('div',{'class':'wdtt-toolbar'},button)
     ]),
     theme.card('Добавить ссылки VK','Сохраняется только безопасная часть после /call/join/. Дубликаты пропускаются.',[

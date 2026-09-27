@@ -1,58 +1,32 @@
 #!/bin/sh
-set -u
-
-RAW_IFACE=${1:-wdtt-wg}
-IFACE=$(printf '%s' "$RAW_IFACE" | tr '-' '_')
-MTU=${2:-1380}
-RUN=/var/run/wdtt-client
-STATE=$RUN/state
-PODKOP_ACTIVE=$RUN/podkop.section
-
-case "$IFACE" in ''|*[!A-Za-z0-9_]*) exit 2;; esac
-case "$MTU" in ''|*[!0-9]*) MTU=1380;; esac
-
-cleanup() {
-	[ -s "$PODKOP_ACTIVE" ] && /usr/sbin/wdttctl podkop restore >/dev/null 2>&1 || true
-	ip link set dev "$IFACE" down >/dev/null 2>&1 || true
-	rm -f "$RUN/tunnel.started"
-}
-trap 'cleanup; exit 0' INT TERM EXIT
-
-/usr/sbin/wdtt-tunfd "$IFACE" wdtt-tun || {
-	printf '%s\n' tun_error > "$STATE"
-	exit 1
-}
-
+IFACE=${1:-wdtt-wg}
+STATE=/var/run/wdtt-client/state
+PODKOP_ACTIVE=/var/run/wdtt-client/podkop.section
 while :; do
-	state=$(cat "$STATE" 2>/dev/null || true)
-	case "$state" in
-		tun_config_ready)
-			ipaddr=$(sed -n 's/^ip=//p' "$RUN/tun.conf" 2>/dev/null | head -n1)
-			case "$ipaddr" in ''|*[!0-9.]*) printf '%s\n' tun_error > "$STATE"; sleep 2; continue;; esac
-			if ip addr replace "$ipaddr/32" dev "$IFACE" && ip link set dev "$IFACE" mtu "$MTU" up; then
-				date +%s > "$RUN/tunnel.started"
-				printf '%s\n' tunnel_up > "$STATE"
-				logger -t wdtt-client "CSQTT TUN is up: $IFACE $ipaddr/32"
-			else
-				printf '%s\n' tun_error > "$STATE"
-			fi
-			;;
-		tunnel_up)
-			enabled=$(uci -q get wdtt-client.main.podkop_integration 2>/dev/null || echo 0)
-			client_enabled=$(uci -q get wdtt-client.main.enabled 2>/dev/null || echo 0)
-			if [ "$enabled" = 1 ] && [ "$client_enabled" = 1 ]; then
-				if [ -s "$PODKOP_ACTIVE" ]; then
-					/usr/sbin/wdttctl podkop guard >/dev/null 2>&1 || true
-				else
-					/usr/sbin/wdttctl podkop vpn >/dev/null 2>&1 || true
-				fi
-			elif [ -s "$PODKOP_ACTIVE" ]; then
-				/usr/sbin/wdttctl podkop restore >/dev/null 2>&1 || true
-			fi
-			;;
-		stopped|error|tun_error)
-			[ -s "$PODKOP_ACTIVE" ] && /usr/sbin/wdttctl podkop restore >/dev/null 2>&1 || true
-			;;
-	esac
-	sleep 2
+    state=$(cat "$STATE" 2>/dev/null || true)
+    case "$state" in
+        wg_config_ready)
+            printf '%s\n' wg_starting > "$STATE"
+            if /usr/sbin/wdttctl wg-up "$IFACE"; then
+                printf '%s\n' wg_up > "$STATE"
+                logger -t wdtt-client 'WireGuard is up; waiting for handshake'
+            else
+                printf '%s\n' wg_error > "$STATE"; exit 1
+            fi ;;
+        wg_up)
+            enabled=$(uci -q get wdtt-client.main.podkop_integration 2>/dev/null || echo 0)
+            client_enabled=$(uci -q get wdtt-client.main.enabled 2>/dev/null || echo 0)
+            if [ "$enabled" = 1 ] && [ "$client_enabled" = 1 ]; then
+                if [ -s "$PODKOP_ACTIVE" ]; then
+                    /usr/sbin/wdttctl podkop guard >/dev/null 2>&1 || true
+                else
+                    /usr/sbin/wdttctl podkop vpn >/dev/null 2>&1 || true
+                fi
+            elif [ -s "$PODKOP_ACTIVE" ]; then
+                /usr/sbin/wdttctl podkop restore >/dev/null 2>&1 || true
+            fi ;;
+        stopped|error|wg_error)
+            [ -s "$PODKOP_ACTIVE" ] && /usr/sbin/wdttctl podkop restore >/dev/null 2>&1 || true ;;
+    esac
+    sleep 3
 done
