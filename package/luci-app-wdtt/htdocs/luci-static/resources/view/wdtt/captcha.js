@@ -2,7 +2,7 @@
 'require view';
 'require fs';
 'require ui';
-'require wdtt.theme18 as theme';
+'require wdtt.theme21 as theme';
 
 return view.extend({
  load:function(){return Promise.all([

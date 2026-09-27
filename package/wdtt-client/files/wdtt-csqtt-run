@@ -1,0 +1,56 @@
+#!/bin/sh
+set -eu
+
+RUN=/var/run/wdtt-client
+CONTROL=$RUN/control.fifo
+mkdir -p "$RUN"
+rm -f "$CONTROL"
+mkfifo -m 0600 "$CONTROL"
+exec 3<>"$CONTROL"
+
+write_json_string() {
+	. /usr/share/libubox/jshn.sh
+	json_init
+	json_add_string url "$1"
+	json_add_string mode "$2"
+	json_dump > "$RUN/captcha.json.tmp"
+	mv "$RUN/captcha.json.tmp" "$RUN/captcha.json"
+}
+
+/usr/sbin/wdtt-client "$@" <&3 2>&1 | while IFS= read -r line; do
+	printf '%s\n' "$line"
+	case "$line" in
+		__CSQTT_EVENT__\|CONFIG\|*)
+			payload=${line#*|CONFIG|}
+			config=$(printf '%s' "$payload" | jsonfilter -e '@.config' 2>/dev/null || true)
+			case "$config" in
+				TUNCONF:*)
+					value=${config#TUNCONF:}; ip=${value%%:*}; dns=${value#*:}; dns=${dns%%:*}
+					printf 'ip=%s\ndns=%s\n' "$ip" "$dns" > "$RUN/tun.conf.tmp"
+					mv "$RUN/tun.conf.tmp" "$RUN/tun.conf"
+					printf '%s\n' tun_config_ready > "$RUN/state"
+					;;
+			esac
+			;;
+		__CSQTT_EVENT__\|STATS\|*)
+			payload=${line#*|STATS|}
+			active=$(printf '%s' "$payload" | jsonfilter -e '@.active' 2>/dev/null || echo 0)
+			tx=$(printf '%s' "$payload" | jsonfilter -e '@.bytes_up' 2>/dev/null || echo 0)
+			rx=$(printf '%s' "$payload" | jsonfilter -e '@.bytes_down' 2>/dev/null || echo 0)
+			printf '{"workers":%s,"rx":%s,"tx":%s}\n' "${active:-0}" "${rx:-0}" "${tx:-0}" > "$RUN/stats.json.tmp"
+			mv "$RUN/stats.json.tmp" "$RUN/stats.json"
+			;;
+		__CSQTT_EVENT__\|ERROR\|*)
+			payload=${line#*|ERROR|}
+			fatal=$(printf '%s' "$payload" | jsonfilter -e '@.fatal' 2>/dev/null || echo false)
+			[ "$fatal" = true ] && printf '%s\n' error > "$RUN/state"
+			;;
+		CAPTCHA_SOLVE\|*)
+			value=${line#CAPTCHA_SOLVE|}; mode=${value%%|*}; value=${value#*|}; url=${value%%|*}
+			write_json_string "$url" "$mode"
+			printf '%s\n' captcha_requested > "$RUN/state"
+			;;
+	esac
+done
+
+rm -f "$CONTROL"
