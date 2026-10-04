@@ -1,0 +1,29 @@
+#!/bin/sh
+
+RUN=/var/run/csqtt-client
+LOCK=/var/lock/csqtt-button.lock
+
+worker() {
+	button_enabled=$(uci -q get csqtt-client.main.button_toggle 2>/dev/null || echo 1)
+	[ "$button_enabled" = 1 ] || exit 0
+	mkdir "$LOCK" 2>/dev/null || exit 0
+	trap 'rmdir "$LOCK" 2>/dev/null' EXIT INT TERM
+	mkdir -p "$RUN"
+
+	state=$(cat "$RUN/state" 2>/dev/null || echo stopped)
+	if pidof csqtt-client >/dev/null 2>&1 && [ "$state" != stopped ]; then
+		logger -t csqtt-button 'Physical button: stopping CSQTT and restoring Podkop Proxy'
+		printf '%s\n' stop > "$RUN/button.last"
+		/usr/sbin/csqttctl stop
+	else
+		logger -t csqtt-button 'Physical button: starting CSQTT'
+		printf '%s\n' start > "$RUN/button.last"
+		/usr/sbin/csqttctl start
+	fi
+}
+
+if [ "${1:-}" = --worker ]; then
+	worker
+else
+	/usr/sbin/csqtt-button-toggle --worker >/dev/null 2>&1 &
+fi

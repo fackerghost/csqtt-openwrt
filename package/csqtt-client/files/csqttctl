@@ -1,0 +1,340 @@
+#!/bin/sh
+set -e
+. /lib/functions.sh
+UCI=/sbin/uci
+RUN=/var/run/csqtt-client
+PODKOP_STATE=$RUN/podkop.state
+PODKOP_ACTIVE=$RUN/podkop.section
+PODKOP_LOCK=/var/lock/csqtt-podkop.lock
+PODKOP_MODEM_IP_CACHE=$RUN/podkop.modem-ip
+PODKOP_VPN_IP_CACHE=$RUN/podkop.vpn-ip
+PODKOP_FULL_ROUTE_PAUSED=$RUN/podkop.full-route-paused
+die() { echo "csqttctl: $*" >&2; exit 1; }
+ifname() { printf '%s' "$1" | tr '-' '_' | grep -Eq '^[A-Za-z0-9_]{1,15}$' || die 'invalid interface'; printf '%s' "$1" | tr '-' '_'; }
+safe_section() { printf '%s' "$1" | grep -Eq '^[A-Za-z0-9_]{1,32}$' || die 'invalid Podkop section'; printf '%s' "$1"; }
+podkop_state() { mkdir -p "$RUN"; printf '%s\n' "$1" > "$PODKOP_STATE"; }
+podkop_installed() { [ -x /etc/init.d/podkop ] && $UCI -q get podkop.settings >/dev/null 2>&1; }
+podkop_section_ok() { [ "$($UCI -q get "podkop.$1" 2>/dev/null)" = section ]; }
+podkop_device() { config_load csqtt-client; config_get raw main wg_iface csqtt-tun; ifname "$raw"; }
+ensure_tun_ready() { [ -c /dev/net/tun ] || die 'TUN protocol support is not installed'; }
+csqtt_firewall_down() {
+    local changed=0
+    $UCI -q get firewall.csqtt_client_zone >/dev/null 2>&1 && { $UCI -q delete firewall.csqtt_client_zone; changed=1; }
+    $UCI -q get firewall.csqtt_client_forwarding >/dev/null 2>&1 && { $UCI -q delete firewall.csqtt_client_forwarding; changed=1; }
+    if [ "$changed" = 1 ]; then $UCI commit firewall; /etc/init.d/firewall reload >/dev/null 2>&1 || true; fi
+}
+podkop_pause_for_full_route() {
+    [ -x /etc/init.d/podkop ] || return 0
+    if pidof sing-box >/dev/null 2>&1 || nft list table inet PodkopTable >/dev/null 2>&1; then
+        : > "$PODKOP_FULL_ROUTE_PAUSED"
+        /etc/init.d/podkop stop >/dev/null 2>&1 || true
+    fi
+}
+podkop_resume_after_full_route() {
+    [ -e "$PODKOP_FULL_ROUTE_PAUSED" ] || return 0
+    rm -f "$PODKOP_FULL_ROUTE_PAUSED"
+    [ -x /etc/init.d/podkop ] && /etc/init.d/podkop restart >/dev/null 2>&1 || true
+}
+csqtt_firewall_up() {
+    local dev=$1 lan_zone
+    config_load csqtt-client; config_get lan_zone main lan_zone lan
+    if [ "$($UCI -q get firewall.csqtt_client_zone.name 2>/dev/null)" = csqtt ] && \
+       $UCI -q show firewall.csqtt_client_zone 2>/dev/null | grep -Fq "device='$dev'" && \
+       [ "$($UCI -q get firewall.csqtt_client_forwarding.src 2>/dev/null)" = "$lan_zone" ]; then return 0; fi
+    $UCI -q delete firewall.csqtt_client_zone 2>/dev/null || true
+    $UCI -q delete firewall.csqtt_client_forwarding 2>/dev/null || true
+    $UCI set firewall.csqtt_client_zone=zone
+    $UCI set firewall.csqtt_client_zone.name=csqtt
+    $UCI add_list "firewall.csqtt_client_zone.device=$dev"
+    $UCI set firewall.csqtt_client_zone.input=REJECT
+    $UCI set firewall.csqtt_client_zone.output=ACCEPT
+    $UCI set firewall.csqtt_client_zone.forward=REJECT
+    $UCI set firewall.csqtt_client_zone.masq=1
+    $UCI set firewall.csqtt_client_zone.mtu_fix=1
+    $UCI set firewall.csqtt_client_forwarding=forwarding
+    $UCI set "firewall.csqtt_client_forwarding.src=$lan_zone"
+    $UCI set firewall.csqtt_client_forwarding.dest=csqtt
+    $UCI commit firewall
+    /etc/init.d/firewall reload >/dev/null 2>&1
+}
+wg_route_mode() {
+    local enable=${1:-0} raw dev base table lan n=0
+    config_load csqtt-client
+    config_get raw main wg_iface csqtt-tun
+    config_get base main route_table 101
+    config_get lan main lan_interface lan
+    dev=$(ifname "$raw")
+    case "$base" in ''|*[!0-9]*) base=101;; esac
+    table=$((base + 1))
+    lan=$(ubus call "network.interface.$lan" status 2>/dev/null | jsonfilter -e '@.l3_device' 2>/dev/null || true)
+    [ -n "$lan" ] || lan=br-lan
+    while ip -4 rule del priority 103 2>/dev/null; do n=$((n+1)); [ "$n" -ge 8 ] && break; done
+    n=0
+    while ip -4 rule del priority 104 2>/dev/null; do n=$((n+1)); [ "$n" -ge 8 ] && break; done
+    ip -4 route flush table "$table" 2>/dev/null || true
+    if [ "$enable" != 1 ]; then csqtt_firewall_down; podkop_resume_after_full_route; return 0; fi
+    ip link show dev "$dev" >/dev/null 2>&1 || return 1
+    podkop_pause_for_full_route
+    ip -4 route replace table "$table" default dev "$dev"
+    # Keep connected and static main-table routes, including existing
+    # WireGuard networks, before sending all other LAN traffic to CSQTT.
+    ip -4 rule add priority 103 iif "$lan" lookup main suppress_prefixlength 0
+    ip -4 rule add priority 104 iif "$lan" lookup "$table"
+    csqtt_firewall_up "$dev"
+}
+podkop_table() { nft list tables 2>/dev/null | awk '$1=="table" && $2=="inet" && tolower($3) ~ /podkop/ { print $3; exit }' | grep -E '^[A-Za-z0-9_]+$'; }
+podkop_fresh_handshake() {
+    local dev state workers
+    dev=$(podkop_device); state=$(cat "$RUN/state" 2>/dev/null || true)
+    workers=$(jsonfilter -i "$RUN/stats.json" -e '@.workers' 2>/dev/null || echo 0)
+    [ "$state" = tunnel_up ] && ip link show dev "$dev" >/dev/null 2>&1 && [ "${workers:-0}" -gt 0 ]
+}
+podkop_guard() {
+    local uid table n=0
+    podkop_installed || return 1
+    while :; do
+        table=$(podkop_table 2>/dev/null || true)
+        [ -n "$table" ] && nft list chain inet "$table" mangle_output >/dev/null 2>&1 && break
+        n=$((n+1)); [ "$n" -ge 10 ] && return 1; sleep 1
+    done
+    nft -a list chain inet "$table" mangle_output 2>/dev/null | grep -q 'csqtt-loop-guard' && return 0
+    uid=$(id -u csqtt 2>/dev/null) || return 1
+    nft insert rule inet "$table" mangle_output meta skuid "$uid" counter return comment 'csqtt-loop-guard'
+}
+podkop_wait_singbox() {
+    local n=0
+    while [ "$n" -lt 45 ]; do
+        pidof sing-box >/dev/null 2>&1 && return 0
+        n=$((n+1)); sleep 2
+    done
+    return 1
+}
+podkop_lock() { mkdir -p /var/lock; mkdir "$PODKOP_LOCK" 2>/dev/null; }
+podkop_unlock() { rmdir "$PODKOP_LOCK" 2>/dev/null || true; }
+podkop_vpn() {
+    local enabled section dev active_section
+    config_load csqtt-client; config_get_bool enabled main podkop_integration 0; [ "$enabled" -eq 1 ] || return 0
+    podkop_installed || { podkop_state error; logger -t csqtt-client 'Podkop integration: Podkop is not installed'; return 1; }
+    config_get section main podkop_section main; section=$(safe_section "$section"); podkop_section_ok "$section" || { podkop_state error; return 1; }
+    dev=$(podkop_device); ip link show dev "$dev" >/dev/null 2>&1 || { podkop_state waiting; return 1; }
+    podkop_fresh_handshake || { podkop_state waiting; return 1; }
+    wg_route_mode 0 || { podkop_state error; logger -t csqtt-client 'Podkop integration: failed to disable the CSQTT default route'; return 1; }
+    active_section=$(cat "$PODKOP_ACTIVE" 2>/dev/null || true)
+    [ "$($UCI -q get "podkop.$section.connection_type")" = vpn ] && \
+        [ "$($UCI -q get "podkop.$section.interface")" = "$dev" ] && \
+        [ "$active_section" = "$section" ] && {
+            podkop_guard || true; podkop_state vpn; return 0;
+        }
+    podkop_lock || return 0
+    podkop_state switching_vpn
+    if [ "$($UCI -q get "podkop.$section.connection_type")" = vpn ] && \
+        [ "$($UCI -q get "podkop.$section.interface")" = "$dev" ]; then
+        logger -t csqtt-client "Podkop VPN was configured before $dev became ready; restarting Podkop"
+    fi
+    $UCI set "podkop.$section.connection_type=vpn"
+    $UCI set "podkop.$section.interface=$dev"
+    $UCI commit podkop
+    printf '%s\n' "$section" > "$PODKOP_ACTIVE"
+    if /etc/init.d/podkop restart >/dev/null 2>&1 && podkop_wait_singbox; then
+        podkop_guard || logger -t csqtt-client 'Podkop loop guard could not be installed'
+        rm -f "$PODKOP_VPN_IP_CACHE"; podkop_state vpn; logger -t csqtt-client "Podkop switched to VPN via $dev ($section)"
+        podkop_unlock; return 0
+    fi
+    $UCI set "podkop.$section.connection_type=proxy"; $UCI -q delete "podkop.$section.interface" 2>/dev/null || true; $UCI commit podkop
+    /etc/init.d/podkop restart >/dev/null 2>&1 || true; rm -f "$PODKOP_ACTIVE"; podkop_state error; podkop_unlock
+    logger -t csqtt-client 'Podkop VPN switch failed; Proxy restored'; return 1
+}
+podkop_proxy() {
+    local section
+    podkop_installed || { rm -f "$PODKOP_ACTIVE"; podkop_state disabled; return 0; }
+    if [ -s "$PODKOP_ACTIVE" ]; then section=$(cat "$PODKOP_ACTIVE"); else config_load csqtt-client; config_get section main podkop_section main; fi
+    section=$(safe_section "$section"); podkop_section_ok "$section" || { rm -f "$PODKOP_ACTIVE"; podkop_state error; return 1; }
+    podkop_lock || return 0
+    podkop_state returning_proxy
+    $UCI set "podkop.$section.connection_type=proxy"; $UCI -q delete "podkop.$section.interface" 2>/dev/null || true; $UCI commit podkop
+    if /etc/init.d/podkop restart >/dev/null 2>&1 && podkop_wait_singbox; then
+        podkop_guard || true; rm -f "$PODKOP_ACTIVE" "$PODKOP_VPN_IP_CACHE"; podkop_state proxy; podkop_unlock
+        logger -t csqtt-client "Podkop returned to Proxy ($section)"; return 0
+    fi
+    podkop_state error; podkop_unlock; return 1
+}
+podkop_restore() { [ -s "$PODKOP_ACTIVE" ] && podkop_proxy || true; }
+podkop_ip_curl() {
+    if [ -x /sbin/ujail ]; then /sbin/ujail -F -n csqtt-ip-check -U csqtt -G csqtt -- /usr/bin/curl "$@" 2>/dev/null
+    else /usr/bin/curl "$@" 2>/dev/null
+    fi | grep -Eo '([0-9]{1,3}\.){3}[0-9]{1,3}' | head -n1
+}
+podkop_external_ip() {
+    local type=${1:-modem} force=${2:-0} dev cache key url saved_key saved_time saved_ip now ip
+    command -v curl >/dev/null 2>&1 || { printf '%s\n' 'недоступен'; return 1; }
+    case "$type" in
+        modem) cache=$PODKOP_MODEM_IP_CACHE; key=modem; url=https://api.ipify.org;;
+        vpn)
+            cache=$PODKOP_VPN_IP_CACHE; dev=$(podkop_device); key="vpn:$dev"; url=https://showip.net/ip
+            ip link show dev "$dev" >/dev/null 2>&1 || { printf '%s\n' 'VPN не подключён'; return 1; }
+            ;;
+        *) die 'ip type must be modem or vpn';;
+    esac
+    now=$(date +%s); saved_key=$(sed -n '1p' "$cache" 2>/dev/null || true); saved_time=$(sed -n '2p' "$cache" 2>/dev/null || echo 0); saved_ip=$(sed -n '3p' "$cache" 2>/dev/null || true)
+    if [ "$force" != 1 ] && [ "$saved_key" = "$key" ] && [ -n "$saved_ip" ] && [ $((now-${saved_time:-0})) -lt 60 ]; then printf '%s\n' "$saved_ip"; return 0; fi
+    if [ "$type" = vpn ]; then
+        ip=$(podkop_ip_curl -4 -fsS --max-time 5 --interface "$dev" "$url" || true)
+        [ -n "$ip" ] || ip=$(podkop_ip_curl -4 -fsS --max-time 8 --interface "$dev" https://api.ipify.org || true)
+    else
+        ip=$(podkop_ip_curl -4 -fsS --max-time 8 "$url" || true)
+    fi
+    printf '%s' "$ip" | grep -Eq '^[0-9A-Fa-f:.]+$' || { printf '%s\n' 'не определён'; return 1; }
+    mkdir -p "$RUN"; printf '%s\n%s\n%s\n' "$key" "$now" "$ip" > "$cache"; printf '%s\n' "$ip"
+}
+podkop_status() {
+    local enabled section raw dev state mode guard installed list s table podkop_running singbox_running singbox_pid modem_ip vpn_ip guard_line guard_packets guard_bytes
+    config_load csqtt-client; config_get_bool enabled main podkop_integration 0; config_get section main podkop_section main; config_get raw main wg_iface csqtt-tun
+    section=$(safe_section "$section"); dev=$(ifname "$raw"); state=$(cat "$PODKOP_STATE" 2>/dev/null || true); list=''
+    if podkop_installed; then
+        installed=1; mode=$($UCI -q get "podkop.$section.connection_type" 2>/dev/null || true)
+        for s in $($UCI show podkop 2>/dev/null | sed -n "s/^podkop\.\([A-Za-z0-9_]*\)=section$/\1/p"); do list=${list:+$list,}$s; done
+        table=$(podkop_table 2>/dev/null || true); guard_line=$(nft -a list chain inet "$table" mangle_output 2>/dev/null | grep 'csqtt-loop-guard' | head -n1 || true)
+        if [ -n "$guard_line" ]; then guard=1; guard_packets=$(printf '%s\n' "$guard_line" | sed -n 's/.* packets \([0-9]*\) bytes.*/\1/p'); guard_bytes=$(printf '%s\n' "$guard_line" | sed -n 's/.* bytes \([0-9]*\) return.*/\1/p'); else guard=0; guard_packets=0; guard_bytes=0; fi
+    else installed=0; mode=''; guard=0; fi
+    singbox_pid=$(pidof sing-box 2>/dev/null | awk '{print $1}'); [ -n "$singbox_pid" ] && singbox_running=1 || { singbox_running=0; singbox_pid=''; }
+    [ "$installed" -eq 1 ] && [ -n "${table:-}" ] && nft list table inet "$table" >/dev/null 2>&1 && [ "$singbox_running" -eq 1 ] && podkop_running=1 || podkop_running=0
+    modem_ip=$(sed -n '3p' "$PODKOP_MODEM_IP_CACHE" 2>/dev/null || true); vpn_ip=$(sed -n '3p' "$PODKOP_VPN_IP_CACHE" 2>/dev/null || true)
+    [ -n "$state" ] || { [ "$enabled" -eq 1 ] && state=waiting || state=disabled; }
+    printf 'enabled=%s\ninstalled=%s\nsection=%s\niface=%s\ndevice=%s\nstate=%s\nmode=%s\nguard=%s\nguard_packets=%s\nguard_bytes=%s\nsections=%s\npodkop_running=%s\nsingbox_running=%s\nsingbox_pid=%s\nmodem_ip=%s\nvpn_ip=%s\n' "$enabled" "$installed" "$section" "$raw" "$dev" "$state" "$mode" "$guard" "${guard_packets:-0}" "${guard_bytes:-0}" "$list" "$podkop_running" "$singbox_running" "$singbox_pid" "$modem_ip" "$vpn_ip"
+}
+podkop_enable() { $UCI set csqtt-client.main.podkop_integration=1; $UCI commit csqtt-client; wg_route_mode 0 || true; podkop_state waiting; podkop_fresh_handshake && podkop_vpn || true; }
+podkop_disable() { $UCI set csqtt-client.main.podkop_integration=0; $UCI commit csqtt-client; podkop_proxy || true; wg_route_mode 1 || true; podkop_state disabled; }
+podkop_boot_sync() {
+    local enabled state autostart=0 section n=0
+    ls /etc/rc.d/S*csqtt-client >/dev/null 2>&1 && autostart=1
+    if [ "$autostart" -eq 0 ] && ! pidof csqtt-client >/dev/null 2>&1; then
+        $UCI set csqtt-client.main.enabled=0
+        $UCI commit csqtt-client
+        mkdir -p "$RUN"
+        printf '%s\n' stopped > "$RUN/state"
+        chown csqtt:csqtt "$RUN/state" 2>/dev/null || true
+        chmod 0644 "$RUN/state"
+    fi
+    config_load csqtt-client; config_get_bool enabled main podkop_integration 0
+    [ "$enabled" -eq 1 ] || return 0
+    state=$(cat "$RUN/state" 2>/dev/null || echo stopped)
+    if [ "$state" = tunnel_up ] && podkop_fresh_handshake; then
+        podkop_vpn || true
+    else
+        config_get section main podkop_section main; section=$(safe_section "$section")
+        if podkop_section_ok "$section"; then
+            $UCI set "podkop.$section.connection_type=proxy"
+            $UCI -q delete "podkop.$section.interface" 2>/dev/null || true
+            $UCI commit podkop
+        fi
+        while [ "$n" -lt 60 ]; do
+            ip -4 route show default | grep -q '^default ' && ping -c 1 -W 2 1.1.1.1 >/dev/null 2>&1 && break
+            n=$((n+1)); sleep 2
+        done
+        podkop_proxy || true
+    fi
+}
+podkop_set_section() {
+    local section
+    section=$(safe_section "${1:-}"); podkop_section_ok "$section" || die 'Podkop section not found'
+    podkop_restore; $UCI set "csqtt-client.main.podkop_section=$section"; $UCI commit csqtt-client; podkop_state waiting
+    podkop_fresh_handshake && podkop_vpn || true
+}
+podkop_cmd() {
+    case "${1:-status}" in
+        status) podkop_status;; enable|on|1) podkop_enable;; disable|off|0) podkop_disable;; boot-sync) podkop_boot_sync;;
+        section) shift; podkop_set_section "$@";; vpn) podkop_vpn;; proxy) podkop_proxy;; restore) podkop_restore;; guard) podkop_guard;;
+        ip) podkop_external_ip "${2:-modem}" "$([ "${3:-}" = refresh ] && echo 1 || echo 0)";;
+        *) die 'podkop status|enable|disable|boot-sync|section NAME|vpn|proxy|restore|guard|ip modem|vpn [refresh]' ;;
+    esac
+}
+
+wg_up() {
+    raw=${1:-csqtt-tun}; iface=$(ifname "$raw"); conf=/var/run/csqtt-client/wg.conf
+    [ -s "$conf" ] || die 'server WireGuard config not received'
+    priv=''; addr=''; pub=''; psk=''; allowed=''; keep=''; section=''
+    while IFS= read -r line || [ -n "$line" ]; do
+        line=$(printf '%s' "$line" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+        case "$line" in '[Interface]') section=i; continue;; '[Peer]') section=p; continue;; '#'*) continue;; esac
+        case "$line" in *=*) key=$(printf '%s' "${line%%=*}" | sed 's/[[:space:]]*$//'); val=$(printf '%s' "${line#*=}" | sed 's/^[[:space:]]*//');; *) continue;; esac
+        case "$section:$key" in i:PrivateKey) priv=$val;; i:Address) addr=$val;; p:PublicKey) [ -z "$pub" ] && pub=$val;; p:PresharedKey) psk=$val;; p:AllowedIPs) allowed=$val;; p:PersistentKeepalive) keep=$val;; esac
+    done < "$conf"
+    [ -n "$priv" ] && [ -n "$pub" ] || die 'invalid WG config from server'
+    config_load csqtt-client; config_get listen main listen 127.0.0.1:9000; config_get mtu main mtu 1380; config_get lan_zone main lan_zone lan; config_get_bool podkop_enabled main podkop_integration 0
+    port=${listen##*:}; sec="${iface}_peer"
+    $UCI -q delete "network.$iface" 2>/dev/null || true; $UCI -q delete "network.$sec" 2>/dev/null || true
+    $UCI set "network.$iface=interface"; $UCI set "network.$iface.proto=wireguard"; $UCI set "network.$iface.private_key=$priv"; $UCI set "network.$iface.mtu=$mtu"
+    oldIFS=$IFS; IFS=','; for v in $addr; do $UCI add_list "network.$iface.addresses=$(printf '%s' "$v" | xargs)"; done; IFS=$oldIFS
+    $UCI set "network.$sec=wireguard_$iface"; $UCI set "network.$sec.public_key=$pub"; [ -n "$psk" ] && $UCI set "network.$sec.preshared_key=$psk"
+    $UCI set "network.$sec.endpoint_host=127.0.0.1"; $UCI set "network.$sec.endpoint_port=$port"
+    [ "$podkop_enabled" -eq 1 ] && $UCI set "network.$sec.route_allowed_ips=0" || $UCI set "network.$sec.route_allowed_ips=1"
+    [ -n "$keep" ] && $UCI set "network.$sec.persistent_keepalive=$keep"
+    IFS=','; for v in ${allowed:-0.0.0.0/0}; do $UCI add_list "network.$sec.allowed_ips=$(printf '%s' "$v" | xargs)"; done; IFS=$oldIFS
+    $UCI commit network
+    $UCI -q delete firewall.csqtt_client_zone 2>/dev/null || true
+    $UCI -q delete firewall.csqtt_client_forwarding 2>/dev/null || true
+    $UCI set firewall.csqtt_client_zone=zone
+    $UCI set firewall.csqtt_client_zone.name=csqtt
+    $UCI add_list "firewall.csqtt_client_zone.network=$iface"
+    $UCI set firewall.csqtt_client_zone.input=REJECT
+    $UCI set firewall.csqtt_client_zone.output=ACCEPT
+    $UCI set firewall.csqtt_client_zone.forward=REJECT
+    $UCI set firewall.csqtt_client_zone.masq=1
+    $UCI set firewall.csqtt_client_zone.mtu_fix=1
+    $UCI set firewall.csqtt_client_forwarding=forwarding
+    $UCI set "firewall.csqtt_client_forwarding.src=$lan_zone"
+    $UCI set firewall.csqtt_client_forwarding.dest=csqtt
+    $UCI commit firewall
+    /etc/init.d/firewall reload
+    /sbin/ifup "$iface"
+}
+wg_down() { podkop_restore; iface=$(ifname "${1:-csqtt-tun}"); /sbin/ifdown "$iface" 2>/dev/null || true; $UCI -q delete "network.$iface" 2>/dev/null || true; $UCI -q delete "network.${iface}_peer" 2>/dev/null || true; $UCI -q delete firewall.csqtt_client_forwarding 2>/dev/null || true; $UCI -q delete firewall.csqtt_client_zone 2>/dev/null || true; $UCI commit network; $UCI commit firewall; /etc/init.d/firewall reload; }
+token() { [ -n "${1:-}" ] || die 'token required'; printf '%s' "$1" > /var/run/csqtt-client/captcha.token; chown csqtt:csqtt /var/run/csqtt-client/captcha.token; chmod 0600 /var/run/csqtt-client/captcha.token; }
+start_client() { ensure_wireguard_proto; $UCI set csqtt-client.main.enabled=1; $UCI commit csqtt-client; /etc/init.d/csqtt-client restart; }
+stop_client() { $UCI set csqtt-client.main.enabled=0; $UCI commit csqtt-client; /etc/init.d/csqtt-client stop; /etc/init.d/csqtt-led stop >/dev/null 2>&1 || true; /etc/init.d/wdtt-led restart >/dev/null 2>&1 || true; }
+restart_client() { ensure_wireguard_proto; $UCI set csqtt-client.main.enabled=1; $UCI commit csqtt-client; /etc/init.d/csqtt-client restart; }
+autostart() {
+    case "${1:-status}" in
+        on|1) $UCI set csqtt-client.main.autostart=1; $UCI commit csqtt-client; /etc/init.d/csqtt-client enable ;;
+        off|0) $UCI set csqtt-client.main.autostart=0; $UCI commit csqtt-client; /etc/init.d/csqtt-client disable ;;
+        status) [ "$($UCI -q get csqtt-client.main.autostart 2>/dev/null || echo 0)" = 1 ] && echo 1 || echo 0 ;;
+        *) die 'autostart on|off|status' ;;
+    esac
+}
+
+# CSQTT 2.x uses a native TUN device instead of a local WireGuard peer.
+wg_up() { podkop_fresh_handshake; }
+wg_down() {
+    podkop_restore
+    iface=$(podkop_device)
+    ip link set dev "$iface" down 2>/dev/null || true
+}
+token() {
+    [ -n "${1:-}" ] || die 'token required'
+    [ -p "$RUN/control.fifo" ] || die 'captcha control channel is not ready'
+    printf 'CAPTCHA_RESULT|%s\n' "$1" > "$RUN/control.fifo"
+    rm -f "$RUN/captcha.json"
+    printf '%s\n' captcha_passed > "$RUN/state"
+}
+start_client() { ensure_tun_ready; $UCI set csqtt-client.main.enabled=1; $UCI commit csqtt-client; /etc/init.d/wdtt-led stop >/dev/null 2>&1 || true; /etc/init.d/csqtt-client restart; /etc/init.d/csqtt-led restart; }
+restart_client() { ensure_tun_ready; $UCI set csqtt-client.main.enabled=1; $UCI commit csqtt-client; /etc/init.d/wdtt-led stop >/dev/null 2>&1 || true; /etc/init.d/csqtt-client restart; /etc/init.d/csqtt-led restart; }
+reset_server() {
+    stop_client
+    /etc/init.d/csqtt-client disable >/dev/null 2>&1 || true
+    $UCI set csqtt-client.main.autostart=0
+    $UCI set csqtt-client.main.peer=''
+    $UCI set csqtt-client.main.password=''
+    $UCI set csqtt-client.main.hashes=''
+    $UCI commit csqtt-client
+    rm -f "$RUN/password" "$RUN/credentials.json" "$RUN/captcha.json" "$RUN/tun.conf" "$RUN/stats.json" "$RUN/tunnel.started"
+    printf '%s\n' stopped > "$RUN/state"
+}
+case "${1:-}" in
+    wg-up) shift; wg_up "$@";; wg-down) shift; wg_down "$@";; captcha-token) shift; token "$@";;
+    start|enable) start_client;; stop|disable) stop_client;; restart) restart_client;;
+    autostart) shift; autostart "$@";;
+    podkop) shift; podkop_cmd "$@";;
+    route-mode) shift; case "${1:-off}" in on|1) wg_route_mode 1;; off|0) wg_route_mode 0;; *) die 'route-mode on|off';; esac;;
+    reset-server) reset_server;;
+    *) die 'wg-up|wg-down|captcha-token|start|stop|restart|autostart|podkop|route-mode|reset-server' ;;
+esac

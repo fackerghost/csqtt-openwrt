@@ -1,0 +1,93 @@
+#!/bin/sh
+set -eu
+
+RUN=/var/run/csqtt-client
+CONTROL=$RUN/control.fifo
+OUTPUT=$RUN/output.fifo
+mkdir -p "$RUN"
+rm -f "$CONTROL" "$OUTPUT"
+mkfifo -m 0600 "$CONTROL"
+mkfifo -m 0600 "$OUTPUT"
+exec 3<>"$CONTROL"
+STARTED_AT=$(date +%s)
+
+child=''
+cleanup() {
+	trap - INT TERM EXIT
+	[ -n "$child" ] && kill "$child" 2>/dev/null || true
+	[ -n "$child" ] && wait "$child" 2>/dev/null || true
+	rm -f "$CONTROL" "$OUTPUT"
+}
+trap 'cleanup; exit 143' INT TERM
+trap cleanup EXIT
+
+write_json_string() {
+	. /usr/share/libubox/jshn.sh
+	json_init
+	json_add_string url "$1"
+	json_add_string mode "$2"
+	json_dump > "$RUN/captcha.json.tmp"
+	mv "$RUN/captcha.json.tmp" "$RUN/captcha.json"
+}
+
+refresh_turn_rtt() {
+	local endpoint=$1 host
+	host=${endpoint#turn:}
+	host=${host#turns:}
+	host=${host%%\?*}
+	host=${host%:*}
+	[ -n "$host" ] || return 0
+	printf '%s\n' "$host" > "$RUN/turn.host.tmp"
+	mv "$RUN/turn.host.tmp" "$RUN/turn.host"
+}
+
+/usr/sbin/csqtt-client "$@" <&3 >"$OUTPUT" 2>&1 &
+child=$!
+while IFS= read -r line; do
+	printf '%s\n' "$line"
+	case "$line" in
+		*'[TURN] Подключение к turn:'*)
+			endpoint=${line##*Подключение к }
+			refresh_turn_rtt "$endpoint"
+			;;
+		__CSQTT_EVENT__\|CONFIG\|*)
+			payload=${line#*|CONFIG|}
+			config=$(printf '%s' "$payload" | jsonfilter -e '@.config' 2>/dev/null || true)
+			case "$config" in
+				TUNCONF:*)
+					value=${config#TUNCONF:}; ip=${value%%:*}; dns=${value#*:}; dns=${dns%%:*}
+					printf 'ip=%s\ndns=%s\n' "$ip" "$dns" > "$RUN/tun.conf.tmp"
+					mv "$RUN/tun.conf.tmp" "$RUN/tun.conf"
+					printf '%s\n' tun_config_ready > "$RUN/state"
+					printf '%s\n' "$(( ($(date +%s) - STARTED_AT) * 1000 ))" > "$RUN/handshake_ms"
+					;;
+			esac
+			;;
+		__CSQTT_EVENT__\|STATS\|*)
+			payload=${line#*|STATS|}
+			active=$(printf '%s' "$payload" | jsonfilter -e '@.active' 2>/dev/null || echo 0)
+			tx=$(printf '%s' "$payload" | jsonfilter -e '@.bytes_up' 2>/dev/null || echo 0)
+			rx=$(printf '%s' "$payload" | jsonfilter -e '@.bytes_down' 2>/dev/null || echo 0)
+			rtt=$(cat "$RUN/turn_rtt_ms" 2>/dev/null || echo 0)
+			handshake=$(cat "$RUN/handshake_ms" 2>/dev/null || echo 0)
+			printf '{"workers":%s,"rx":%s,"tx":%s,"turn_rtt_ms":%s,"handshake_ms":%s}\n' "${active:-0}" "${rx:-0}" "${tx:-0}" "${rtt:-0}" "${handshake:-0}" > "$RUN/stats.json.tmp"
+			mv "$RUN/stats.json.tmp" "$RUN/stats.json"
+			;;
+		__CSQTT_EVENT__\|ERROR\|*)
+			payload=${line#*|ERROR|}
+			fatal=$(printf '%s' "$payload" | jsonfilter -e '@.fatal' 2>/dev/null || echo false)
+			[ "$fatal" = true ] && printf '%s\n' error > "$RUN/state"
+			;;
+		CAPTCHA_SOLVE\|*)
+			value=${line#CAPTCHA_SOLVE|}; mode=${value%%|*}; value=${value#*|}; url=${value%%|*}
+			write_json_string "$url" "$mode"
+			printf '%s\n' captcha_requested > "$RUN/state"
+			;;
+	esac
+done < "$OUTPUT"
+
+set +e
+wait "$child"
+result=$?
+child=''
+exit "$result"

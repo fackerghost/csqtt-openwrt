@@ -1,0 +1,4 @@
+#!/bin/sh
+
+[ -x /usr/sbin/csqtt-button-setup ] && /usr/sbin/csqtt-button-setup install >/dev/null 2>&1 || true
+exit 0

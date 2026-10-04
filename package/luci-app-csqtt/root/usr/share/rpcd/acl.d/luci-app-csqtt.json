@@ -1,0 +1,10 @@
+{
+ "luci-app-csqtt": {
+  "description": "CSQTT client management",
+  "read": { "ubus": { "service": [ "list" ] }, "uci": [ "csqtt-client" ], "file": {
+   "/var/run/csqtt-client/state": [ "read" ], "/var/run/csqtt-client/stats.json": [ "read" ], "/var/run/csqtt-client/captcha.json": [ "read" ], "/var/run/csqtt-client/led.state": [ "read" ],
+   "/tmp/run/csqtt-client/state": [ "read" ], "/tmp/run/csqtt-client/stats.json": [ "read" ], "/tmp/run/csqtt-client/captcha.json": [ "read" ], "/tmp/run/csqtt-client/led.state": [ "read" ],
+   "/usr/bin/wg": [ "exec" ], "/sbin/logread": [ "exec" ], "/usr/sbin/csqttctl": [ "exec" ] } },
+  "write": { "uci": [ "csqtt-client" ], "file": { "/usr/sbin/csqttctl": [ "exec" ], "/etc/init.d/csqtt-client": [ "exec" ] } }
+ }
+}
