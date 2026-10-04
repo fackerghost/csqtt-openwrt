@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DanilaJonson/wdtt-openwrt/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.0-4fd1ff?style=flat-square" alt="Последний релиз"></a>
+  <a href="https://github.com/DanilaJonson/csqtt-openwrt/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.0-4fd1ff?style=flat-square" alt="Последний релиз"></a>
   <img src="https://img.shields.io/badge/OpenWrt-25.12.x-00b5e2?style=flat-square" alt="OpenWrt 25.12.x">
   <img src="https://img.shields.io/badge/device-Huasifei_WH3000_Pro-8b7cff?style=flat-square" alt="Huasifei WH3000 Pro">
   <img src="https://img.shields.io/badge/arch-aarch64__cortex--a53-42e6a4?style=flat-square" alt="aarch64_cortex-a53">
@@ -34,7 +34,7 @@ CSQTT превращает TURN-соединение в полноценный �
 
 ## Установка
 
-Скачайте из [последнего релиза](https://github.com/DanilaJonson/wdtt-openwrt/releases/latest) три пакета:
+Скачайте из [последнего релиза](https://github.com/DanilaJonson/csqtt-openwrt/releases/latest) три пакета:
 
 - `csqtt-client-2.1.14-r1.apk` — клиент и системные службы;
 - `luci-app-csqtt-1.0-r22.apk` — интерфейс управления LuCI;

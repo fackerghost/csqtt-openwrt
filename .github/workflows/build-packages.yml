@@ -26,6 +26,6 @@ jobs:
       - name: Upload packages
         uses: actions/upload-artifact@v4
         with:
-          name: wdtt-openwrt-25.12.5
+          name: csqtt-openwrt-25.12.5
           path: bin/25.12.5/
           if-no-files-found: error
