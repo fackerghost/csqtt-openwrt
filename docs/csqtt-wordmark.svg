@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 190" role="img" aria-labelledby="title desc">
+  <title id="title">CSQTT</title>
+  <desc id="desc">CSQTT secure tunnel client for OpenWrt</desc>
+  <defs>
+    <style>
+      .word-base { fill: #edf6ff; }
+      @media (prefers-color-scheme: light) { .word-base { fill: #172033; } }
+    </style>
+    <linearGradient id="tunnel" x1="25" y1="25" x2="166" y2="166" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4fd1ff"/>
+      <stop offset="0.55" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#8b7cff"/>
+    </linearGradient>
+    <linearGradient id="word" x1="390" y1="45" x2="690" y2="140" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4fd1ff"/>
+      <stop offset="1" stop-color="#8b7cff"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <g transform="translate(14 10)">
+    <path d="M86 12 151 49v75l-65 38-65-38V49Z" fill="#0c1629" stroke="url(#tunnel)" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M48 111c9-42 67-42 76 0" fill="none" stroke="url(#tunnel)" stroke-width="12" stroke-linecap="round"/>
+    <path d="M64 111c6-23 38-23 44 0" fill="none" stroke="#dff8ff" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="86" cy="112" r="9" fill="#42e6a4" filter="url(#glow)"/>
+    <path d="M31 72h32M109 72h32" stroke="#4fd1ff" stroke-width="5" stroke-linecap="round" opacity=".78"/>
+    <path d="m53 61 12 11-12 11M119 61l-12 11 12 11" fill="none" stroke="#8b7cff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text class="word-base" x="205" y="128" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="92" font-weight="700" letter-spacing="-4">CS</text>
+  <text x="330" y="128" fill="url(#word)" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="92" font-weight="700" letter-spacing="-4">QTT</text>
+  <text x="210" y="158" fill="#8fa7c2" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="18" font-weight="500" letter-spacing="5">SECURE TURN TUNNEL</text>
+</svg>
