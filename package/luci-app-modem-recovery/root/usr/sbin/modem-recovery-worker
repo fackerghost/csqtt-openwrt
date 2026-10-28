@@ -91,7 +91,9 @@ if [ "$IGNORE_MM" -eq 1 ]; then
 	POWER_CYCLED=0
 	if [ -x /usr/sbin/modem-power-control ] && /usr/sbin/modem-power-control status 2>/dev/null | grep -q '"method":"\(usb-port-disable\|authorized\)"'; then
 		/usr/sbin/modem-power-control off >>"$RUN/log" 2>&1 || { state reset_failed_5gmodem; exit 1; }
-		sleep 5
+		# Snapdragon X55 may retain the broken MBIM session after a short USB
+		# cycle. A full 20-second discharge reliably clears the TX queue hang.
+		sleep 20
 		/usr/sbin/modem-power-control on >>"$RUN/log" 2>&1 || { state reset_failed_5gmodem; exit 1; }
 		POWER_CYCLED=1
 	elif [ -x "$ATCMD" ] && [ -n "$AT_PORT" ]; then

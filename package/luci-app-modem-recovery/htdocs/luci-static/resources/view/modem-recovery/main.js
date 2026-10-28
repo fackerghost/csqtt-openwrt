@@ -76,7 +76,7 @@ return view.extend({
    E('div',{'class':'modem-panels'},[
     E('div',{'class':'modem-card'},[E('div',{'class':'modem-card-title'},'Журнал восстановления'),log]),
     E('div',{'class':'modem-card'},[E('div',{'class':'modem-card-title'},'Безопасный сценарий'),E('div',{'class':'modem-note'},'DNS, APN, firewall и маршруты не изменяются.'),E('div',{'style':'height:15px'}),E('div',{'class':'modem-label'},'Последнее событие'),last,E('div',{'style':'height:15px'}),E('div',{'class':'modem-label'},'Максимальное ожидание'),E('div',{'class':'modem-big'},wait+' сек')])
-   ]),formNode,E('div',{'class':'modem-developer'},['Modem Recovery LuCI v1.0-r17 · Разработчик: Jordan_Dias · ',E('a',{'href':'https://t.me/Jordan_Dias','target':'_blank','rel':'noreferrer'},'Telegram разработчика')])
+   ]),formNode,E('div',{'class':'modem-developer'},['Modem Recovery LuCI v1.0-r18 · Разработчик: Jordan_Dias · ',E('a',{'href':'https://t.me/Jordan_Dias','target':'_blank','rel':'noreferrer'},'Telegram разработчика')])
   ])});
  }
 });
