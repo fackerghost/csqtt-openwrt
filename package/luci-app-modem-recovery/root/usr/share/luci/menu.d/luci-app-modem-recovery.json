@@ -2,7 +2,7 @@
  "admin/services/modem-recovery": {
   "title": "Восстановление модема",
   "order": 46,
-  "action": { "type": "view", "path": "modem-recovery/main18" },
+  "action": { "type": "view", "path": "modem-recovery/main19" },
   "depends": { "acl": [ "luci-app-modem-recovery" ] }
  }
 }

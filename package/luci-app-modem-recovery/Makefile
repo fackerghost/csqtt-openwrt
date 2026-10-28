@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-modem-recovery
 PKG_VERSION:=1.0
-PKG_RELEASE:=18
+PKG_RELEASE:=19
 PKGARCH:=all
 
 include $(INCLUDE_DIR)/package.mk
@@ -31,7 +31,7 @@ define Package/luci-app-modem-recovery/install
 	$(INSTALL_DIR) $(1)/usr/share/luci/menu.d $(1)/usr/share/rpcd/acl.d
 	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/config
 	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/modem-recovery/main.js $(1)/www/luci-static/resources/view/modem-recovery/
-	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/modem-recovery/main.js $(1)/www/luci-static/resources/view/modem-recovery/main18.js
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/modem-recovery/main.js $(1)/www/luci-static/resources/view/modem-recovery/main19.js
 	$(INSTALL_DATA) ./root/usr/share/luci/menu.d/luci-app-modem-recovery.json $(1)/usr/share/luci/menu.d/
 	$(INSTALL_DATA) ./root/usr/share/rpcd/acl.d/luci-app-modem-recovery.json $(1)/usr/share/rpcd/acl.d/
 	$(INSTALL_BIN) ./root/usr/sbin/modem-recovery-worker $(1)/usr/sbin/

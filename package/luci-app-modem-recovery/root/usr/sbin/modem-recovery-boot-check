@@ -3,6 +3,8 @@
 IFACE=${1:-modem}
 PROBE=${2:-1.1.1.1}
 DELAY=${3:-90}
+INTERVAL=${4:-30}
+THRESHOLD=${5:-3}
 RUN=/var/run/modem-recovery
 
 log_event() {
@@ -14,15 +16,39 @@ log_event() {
 case "$DELAY" in *[!0-9]*|'') DELAY=90;; esac
 [ "$DELAY" -ge 30 ] 2>/dev/null || DELAY=30
 [ "$DELAY" -le 300 ] 2>/dev/null || DELAY=300
+case "$INTERVAL" in *[!0-9]*|'') INTERVAL=30;; esac
+[ "$INTERVAL" -ge 15 ] 2>/dev/null || INTERVAL=15
+[ "$INTERVAL" -le 300 ] 2>/dev/null || INTERVAL=300
+case "$THRESHOLD" in *[!0-9]*|'') THRESHOLD=3;; esac
+[ "$THRESHOLD" -ge 2 ] 2>/dev/null || THRESHOLD=2
+[ "$THRESHOLD" -le 10 ] 2>/dev/null || THRESHOLD=10
 
 sleep "$DELAY"
-NET=$(ubus call "network.interface.$IFACE" status 2>/dev/null)
-L3=$(printf '%s' "$NET" | jsonfilter -e '@.l3_device')
-if [ -n "$L3" ] && ip -4 route show default dev "$L3" | grep -q . &&
-	ping -I "$L3" -c 2 -W 3 "$PROBE" >/dev/null 2>&1; then
-	log_event 'boot check: internet is online'
-	exit 0
-fi
-
-log_event 'boot check: no internet, starting recovery'
-/usr/sbin/modem-recovery-trigger start
+failures=0
+online_logged=0
+while :; do
+	if [ -d /var/run/modem-recovery.lock ]; then
+		failures=0
+		sleep "$INTERVAL"
+		continue
+	fi
+	NET=$(ubus call "network.interface.$IFACE" status 2>/dev/null)
+	L3=$(printf '%s' "$NET" | jsonfilter -e '@.l3_device')
+	if [ -n "$L3" ] && ip -4 route show default dev "$L3" | grep -q . &&
+		ping -I "$L3" -c 2 -W 3 "$PROBE" >/dev/null 2>&1; then
+		failures=0
+		if [ "$online_logged" -eq 0 ]; then
+			log_event 'monitor: internet is online'
+			online_logged=1
+		fi
+	else
+		failures=$((failures + 1))
+		online_logged=0
+		if [ "$failures" -ge "$THRESHOLD" ]; then
+			log_event "monitor: internet unavailable for $failures checks, starting recovery"
+			/usr/sbin/modem-recovery-trigger start
+			exit 0
+		fi
+	fi
+	sleep "$INTERVAL"
+done

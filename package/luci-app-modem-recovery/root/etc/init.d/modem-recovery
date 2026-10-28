@@ -5,29 +5,28 @@ START=99
 STOP=10
 
 start_service() {
-	local mode iface probe wait ignore_mm auto_recover boot_delay
-	if [ ! -f /var/run/modem-recovery.trigger ]; then
-		config_load modem-recovery
-		config_get_bool auto_recover main auto_recover 0
-		[ "$auto_recover" -eq 1 ] || return 0
-		config_get iface main interface modem
-		config_get probe main probe_ip 1.1.1.1
-		config_get boot_delay main boot_delay 90
-		procd_open_instance boot_check
-		procd_set_param command /usr/sbin/modem-recovery-boot-check "$iface" "$probe" "$boot_delay"
-		procd_set_param stdout 1
-		procd_set_param stderr 1
-		procd_close_instance
-		return 0
-	fi
-	mode=$(sed -n '1p' /var/run/modem-recovery.trigger 2>/dev/null)
-	rm -f /var/run/modem-recovery.trigger
+	local mode iface probe wait ignore_mm auto_recover boot_delay check_interval failure_threshold
 	config_load modem-recovery
 	config_get iface main interface modem
 	config_get probe main probe_ip 1.1.1.1
+	config_get_bool auto_recover main auto_recover 1
+	config_get boot_delay main boot_delay 90
+	config_get check_interval main check_interval 30
+	config_get failure_threshold main failure_threshold 3
+	if [ "$auto_recover" -eq 1 ]; then
+		procd_open_instance monitor
+		procd_set_param command /usr/sbin/modem-recovery-boot-check "$iface" "$probe" "$boot_delay" "$check_interval" "$failure_threshold"
+		procd_set_param stdout 1
+		procd_set_param stderr 1
+		procd_set_param respawn 3600 5 5
+		procd_close_instance
+	fi
+	[ -f /var/run/modem-recovery.trigger ] || return 0
+	mode=$(sed -n '1p' /var/run/modem-recovery.trigger 2>/dev/null)
+	rm -f /var/run/modem-recovery.trigger
 	config_get wait main wait_seconds 60
 	config_get_bool ignore_mm main ignore_modemmanager 1
-	procd_open_instance
+	procd_open_instance recovery
 	procd_set_param command /usr/sbin/modem-recovery-worker "$iface" "$probe" "$wait" "$ignore_mm" "${mode:-start}"
 	procd_set_param stdout 1
 	procd_set_param stderr 1
