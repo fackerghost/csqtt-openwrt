@@ -21,7 +21,10 @@ jobs:
       - name: Install Zig
         run: |
           python3 -m pip install --user ziglang
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          ZIG=$(python3 -c 'import ziglang, pathlib; print(pathlib.Path(ziglang.__file__).parent / "zig")')
+          test -x "$ZIG"
+          sudo ln -sf "$ZIG" /usr/local/bin/zig
+          zig version
       - name: Build client
         run: |
           chmod +x build-csqtt-client.sh
