@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 PKG_NAME:=csqtt-client
 PKG_VERSION:=2.5.3
-PKG_RELEASE:=4
+PKG_RELEASE:=5
 PKG_LICENSE:=PolyForm-Noncommercial-1.0.0
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
 include $(INCLUDE_DIR)/package.mk

@@ -1,3 +1,15 @@
+## v1.3.3 — 2026-12-25
+
+Пакеты Huasifei: `csqtt-client 2.5.3-r5`, `luci-app-csqtt 1.0-r26`,
+`luci-app-modem-recovery 1.0-r19`.
+
+- Исправлена гонка автозапуска: hotplug и LED-watchdog могли одновременно
+  вызвать `start`, создавая два экземпляра `csqtt-run`/`csqtt-watch`. Из-за
+  этого helper TUN не успевал создать `csqtt_tun` и возникал `tun_error`.
+- `start_service` теперь использует атомарный lock и проверку уже запущенного
+  ядра; повторный `start` игнорируется, пока первый запуск в процессе.
+- Ручной `restart` по-прежнему перезапускает сервис штатно.
+
 ## v1.3.2 — 2026-12-25
 
 Пакеты Huasifei: `csqtt-client 2.5.3-r4`, `luci-app-csqtt 1.0-r26`,

@@ -66,6 +66,29 @@ interface_dns() {
 }
 
 start_service() {
+    local lock_dir="$RUN/start.lock" lock_pid current_state
+    mkdir -p "$RUN"
+    if [ -d "$lock_dir" ]; then
+        lock_pid=$(cat "$lock_dir/pid" 2>/dev/null || true)
+        if [ -n "$lock_pid" ] && ! kill -0 "$lock_pid" 2>/dev/null; then
+            rm -rf "$lock_dir"
+        fi
+    fi
+    if ! mkdir "$lock_dir" 2>/dev/null; then
+        logger -t csqtt-client 'Another start is already in progress; ignored'
+        return 0
+    fi
+    printf '%s\n' "$$" > "$lock_dir/pid"
+    trap 'rm -rf "$RUN/start.lock"' EXIT
+    current_state=$(cat "$RUN/state" 2>/dev/null || true)
+    case "$current_state" in
+        starting|connecting|tunnel_up)
+            if pidof csqtt-run >/dev/null 2>&1; then
+                logger -t csqtt-client "CSQTT is already $current_state; ignoring duplicate start"
+                return 0
+            fi
+            ;;
+    esac
     config_load csqtt-client
     local enabled peer password hashes listen workers captcha obfs transport mtu wan table iface dns podkop turn_source provider
     config_get_bool enabled main enabled 0; [ "$enabled" -eq 1 ] || return 0
