@@ -89,8 +89,10 @@ VK-аккаунт, хеши и ручная ссылка на звонок не 
 
 ## Происхождение проекта
 
-Клиентское ядро 2.5.3 собрано на основе [Afteroid/csqttr](https://github.com/Afteroid/csqttr)
-и OpenWrt-патченных сборок [starkugz/csqtt-openwrt](https://github.com/starkugz/csqtt-openwrt);
+Клиентское ядро 2.5.3 собирается из [Afteroid/csqttr](https://github.com/Afteroid/csqttr);
+OpenWrt-обвязка и TUN-helper развиты на основе
+[starkugz/csqtt-openwrt](https://github.com/starkugz/csqtt-openwrt) и этого
+репозитория.
 исходный проект — [amurcanov/csqtt](https://github.com/amurcanov/csqtt). Пакет и
 интеграция для OpenWrt/Huasifei WH3000 Pro развиваются в этом репозитории.
 
@@ -99,13 +101,17 @@ VK-аккаунт, хеши и ручная ссылка на звонок не 
 
 ## Сборка
 
-Пакеты для OpenWrt 25.12.5 собираются скриптом `build-openwrt-csqtt.sh`:
+Клиентское ядро собирается из Afteroid скриптом `build-csqtt-client.sh`
+(нужны Rust, Zig и `cargo-zigbuild`), затем пакеты для OpenWrt 25.12.5
+собираются скриптом `build-openwrt-csqtt.sh`:
 
 ```sh
+./build-csqtt-client.sh
 ./build-openwrt-csqtt.sh
 ```
 
-Или вручную через GitHub Actions: **Actions → Build CSQTT OpenWrt packages**.
+Или вручную через GitHub Actions: **Actions → Build Afteroid CSQTT client**,
+затем **Actions → Build CSQTT OpenWrt packages**.
 
 WDTT признан устаревшим и больше не входит в актуальный комплект. Предыдущие выпуски сохранены в архиве релизов.
 

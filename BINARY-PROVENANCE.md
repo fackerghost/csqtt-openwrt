@@ -1,21 +1,25 @@
 # Происхождение клиентского ядра
 
-Файл `package/csqtt-client/files/csqtt-client` — это OpenWrt-патченное ядро
-CSQTT 2.5.3 для `aarch64_cortex-a53`.
+Файл `package/csqtt-client/files/csqtt-client` — это OpenWrt-клиент CSQTT 2.5.3
+для `aarch64_cortex-a53`, собранный из публичного исходника Afteroid.
 
-- Источник: `starkugz/csqtt-openwrt`, релиз `v2.5.3-panel-3.0`,
-  пакет `csqtt-core-2.5.3-openwrt-24.10.8-mediatek-filogic-aarch64_cortex-a53.ipk`.
-- Внутренний путь в пакете: `/usr/bin/csqtt-2.5.3`.
-- SHA-256 бинарника: `6f302155c9e1a2e66d0d5a3ab79a5e9f54f6628a63451287e15f720f0af190a7`.
-- Версия ядра: `csqtt 2.5.3`.
+- Источник: [Afteroid/csqttr](https://github.com/Afteroid/csqttr), каталог
+  `rust-client`, коммит `cdea5ccda317a5c2398b89b135cd47719ecca81d`.
+- Сборка: `build-csqtt-client.sh` (workflow
+  `.github/workflows/build-csqtt-client.yml`), цель
+  `aarch64-unknown-linux-musl`, статическая musl-сборка через
+  `cargo-zigbuild`.
+- Внутренний путь в пакете: `/usr/sbin/csqtt-client`.
+- SHA-256 бинарника: `3403cbd1f63824ff1788713acd288f7d35c2fc1c60981a254f9e38bcd025d539`.
+- Версия: CSQTT 2.5.3 (Afteroid, `VK Workspace` / `vk_workspace`).
 
-Используется сборка из 24.10-пакета: в 25.12-пакете то же ядро переведено на
-новый daemon/UCI-режим (`csqtt run`), а прямой CLI с `--turn-source vk_teams`
-там отключён. Текущая интеграция OpenWrt в этом репозитории использует прямой
-CLI и совместимый TUN-UDS, поэтому для неё нужен 24.10-бинарник. Серверный
-протокол тот же — CSQTT 2.5.3.
+В OpenWrt-интеграции прямой CLI вызывается с `--provider vk_workspace` для
+режима VK Teams Workspace и с `--provider vk_calls` для старого режима VK Calls.
+TUN-интерфейсом управляет отдельный helper `csqtt-tunfd` через abstract
+Unix-socket (`--tun-uds csqtt-tun`), поэтому клиентский процесс работает без
+root-привилегий.
 
-Ядро получено из [Afteroid/csqttr](https://github.com/Afteroid/csqttr) и
-OpenWrt-патчей [starkugz/csqtt-openwrt](https://github.com/starkugz/csqtt-openwrt).
-Лицензия и обязательные уведомления — `LICENSE` и `NOTICE.md` в корне репозитория
-и в `package/csqtt-client/files/licenses/`.
+Лицензия исходника — PolyForm Noncommercial 1.0.0 с обязательными
+уведомлениями `Required Notice: Copyright 2026 amurcanov`. Тексты лицензий и
+уведомлений сохранены в `LICENSE`, `NOTICE.md`, а также в
+`package/csqtt-client/files/licenses/`.

@@ -5,7 +5,7 @@ WORKDIR=${WORKDIR:-$HOME/codex-openwrt-sdk}
 VERSION=25.12.5
 SDK=openwrt-sdk-25.12.5-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64
 BINARY="$ROOT/package/csqtt-client/files/csqtt-client"
-BINARY_SHA256=6f302155c9e1a2e66d0d5a3ab79a5e9f54f6628a63451287e15f720f0af190a7
+BINARY_SHA256=3403cbd1f63824ff1788713acd288f7d35c2fc1c60981a254f9e38bcd025d539
 
 printf '%s  %s\n' "$BINARY_SHA256" "$BINARY" | sha256sum -c -
 

@@ -8,6 +8,8 @@
 ### VK Workspace / VK Teams
 
 - Клиентское ядро обновлено с CSQTT 2.1.14 до 2.5.3.
+- Клиентское ядро 2.5.3 собирается из исходников Afteroid отдельным
+  workflow `Build Afteroid CSQTT client` (статическая musl-сборка).
 - Вобраны исправления автозапуска, `waiting_network`, `error.json`, MBIM-маршрута,
   LED и контроля TUN из текущей сборки роутера.
 - Добавлен источник TURN **VK Workspace / VK Teams**: гостевая комната и TURN-креды

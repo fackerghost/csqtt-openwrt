@@ -349,8 +349,7 @@ reset_server() {
     $UCI set csqtt-client.main.hashes=''
     $UCI commit csqtt-client
     rm -f "$RUN/password" "$RUN/credentials.json" "$RUN/captcha.json" "$RUN/tun.conf" "$RUN/stats.json" "$RUN/tunnel.started" \
-        "$RUN/error.json" "$RUN/client.pid" "$RUN/turn.host" \
-        /etc/csqtt-client/teams-room.json /etc/csqtt-client/teams-room.lock
+        "$RUN/error.json" "$RUN/client.pid" "$RUN/turn.host"
     printf '%s\n' stopped > "$RUN/state"
 }
 case "${1:-}" in
