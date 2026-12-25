@@ -19,6 +19,10 @@ command -v zig >/dev/null 2>&1 || {
 command -v cargo-zigbuild >/dev/null 2>&1 || cargo install cargo-zigbuild --locked
 
 export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static"
+# LuaJIT's build links a standalone `luajit` helper binary that we never use.
+# With Zig's musl target that helper fails to resolve libgcc unwind symbols;
+# `libluajit.a` itself is already complete, so make the unused helper link a no-op.
+export TARGET_LD=/bin/true
 
 rustup target add aarch64-unknown-linux-musl
 cargo zigbuild --release --locked --target aarch64-unknown-linux-musl \
