@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 PKG_NAME:=csqtt-client
 PKG_VERSION:=2.5.3
-PKG_RELEASE:=7
+PKG_RELEASE:=8
 PKG_LICENSE:=PolyForm-Noncommercial-1.0.0
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
 include $(INCLUDE_DIR)/package.mk
@@ -30,7 +30,6 @@ define Package/csqtt-client/conffiles
 endef
 define Package/csqtt-client/install
 	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/config $(1)/etc/uci-defaults $(1)/var/run/csqtt-client
-	$(INSTALL_DIR) $(1)/etc/hotplug.d/iface
 	$(INSTALL_DIR) $(1)/usr/share/licenses/csqtt-client/gooby
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/csqtt-client $(1)/usr/sbin/csqtt-client
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/csqtt-tunfd $(1)/usr/sbin/csqtt-tunfd
@@ -43,7 +42,6 @@ define Package/csqtt-client/install
 	$(INSTALL_BIN) ./files/csqtt-client.init $(1)/etc/init.d/csqtt-client
 	$(INSTALL_BIN) ./files/csqtt-led.init $(1)/etc/init.d/csqtt-led
 	$(INSTALL_BIN) ./files/99-csqtt-button $(1)/etc/uci-defaults/99-csqtt-button
-	$(INSTALL_BIN) ./files/99-csqtt-client $(1)/etc/hotplug.d/iface/99-csqtt-client
 	$(INSTALL_CONF) ./files/csqtt-client.config $(1)/etc/config/csqtt-client
 	$(INSTALL_DATA) ./files/licenses/LICENSE $(1)/usr/share/licenses/csqtt-client/LICENSE
 	$(INSTALL_DATA) ./files/licenses/NOTICE.md $(1)/usr/share/licenses/csqtt-client/NOTICE.md
