@@ -22,10 +22,9 @@ PY
 fi
 
 cd "$WORKDIR/$SDK"
-rm -rf feeds/luci package/csqtt-client package/luci-app-csqtt package/luci-app-modem-recovery
-git clone --quiet --depth 1 --branch openwrt-25.12 https://github.com/openwrt/luci.git feeds/luci
-./scripts/feeds update luci
-./scripts/feeds install luci-base
+rm -rf feeds package/csqtt-client package/luci-app-csqtt package/luci-app-modem-recovery
+./scripts/feeds update -a
+./scripts/feeds install -a
 cp -a "$ROOT/package/csqtt-client" package/
 cp -a "$ROOT/package/luci-app-csqtt" package/
 cp -a "$ROOT/package/luci-app-modem-recovery" package/

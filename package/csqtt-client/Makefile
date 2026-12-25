@@ -11,7 +11,7 @@ define Package/csqtt-client
   CATEGORY:=Network
   TITLE:=CSQTT 2.5.3 TURN/TUN client for OpenWrt with VK Workspace
   URL:=https://github.com/fackerghost/csqtt-openwrt
-  DEPENDS:=+libc +libgcc1 +kmod-tun +ca-bundle +jsonfilter +libubox
+  DEPENDS:=+libc +libgcc1 +kmod-tun +ca-bundle +curl +ip-tiny +jsonfilter +libubox
   PKGARCH:=aarch64_cortex-a53
   USERID:=csqtt=455:csqtt=455
 endef
@@ -23,7 +23,7 @@ define Build/Prepare
 endef
 define Build/Compile
 	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_CPPFLAGS) $(TARGET_LDFLAGS) \
-		-o $(PKG_BUILD_DIR)/csqtt-tunfd $(PKG_BUILD_DIR)/csqtt-tunfd.c
+		-static -o $(PKG_BUILD_DIR)/csqtt-tunfd $(PKG_BUILD_DIR)/csqtt-tunfd.c
 endef
 define Package/csqtt-client/conffiles
 /etc/config/csqtt-client
