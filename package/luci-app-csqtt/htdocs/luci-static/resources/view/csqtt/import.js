@@ -57,6 +57,7 @@ function extractHashes(value) {
 return view.extend({
  load:function(){return uci.load('csqtt-client')},
  render:function(){
+  var workspace=(uci.get('csqtt-client','main','turn_source')||'vk_teams')!=='vk_calls';
   var input=E('textarea',{'rows':6,'style':'font-family:monospace','placeholder':'csqtt://connect?v=2&host=…','autocomplete':'off','spellcheck':'false'});
   var info=E('p',{'style':'opacity:.75'},'Ссылка обрабатывается только в браузере. Пароль будет записан в закрытую конфигурацию UCI и не выводится после импорта.');
   var button=E('button',{'class':'btn cbi-button cbi-button-action'},'Импортировать');
@@ -110,15 +111,20 @@ return view.extend({
     ])
    ]);
   });
+  var hashCard=workspace
+   ? theme.card('VK Workspace','Для режима VK Workspace VK-хеши и ссылки на звонки не нужны.',[
+      E('div',{'class':'csqtt-note'},'Клиент сам получает гостевую комнату VK Teams и TURN-креды. Импортируйте только ссылку CSQTT или укажите адрес сервера и пароль вручную.')
+     ])
+   : theme.card('Добавить ссылки VK','Сохраняется только безопасная часть после /call/join/. Дубликаты пропускаются.',[
+      E('div',{'class':'csqtt-note'},['Сейчас сохранено хэшей: ',countText]),E('div',{'class':'csqtt-spacer'}),vkInput,E('div',{'class':'csqtt-toolbar'},vkButton)
+     ]);
   return E('div',{'class':'csqtt-ui'},[
-   theme.style(), theme.hero('Импорт CSQTT и VK-хэши','Добавление сервера и ссылок на звонки без ручного разбора параметров.','↧'),
+   theme.style(), theme.hero('Импорт CSQTT','Добавление сервера CSQTT без ручного разбора параметров.','↧'),
    E('div',{'class':'csqtt-grid'},[
     theme.card('Импорт CSQTT-ссылки','Используйте ссылку csqtt://, созданную актуальным сервером CSQTT.',[
      input,info,E('div',{'class':'csqtt-toolbar'},button)
     ]),
-    theme.card('Добавить ссылки VK','Сохраняется только безопасная часть после /call/join/. Дубликаты пропускаются.',[
-     E('div',{'class':'csqtt-note'},['Сейчас сохранено хэшей: ',countText]),E('div',{'class':'csqtt-spacer'}),vkInput,E('div',{'class':'csqtt-toolbar'},vkButton)
-    ]),
+    hashCard,
     theme.card('Сброс конфигурации сервера','Используйте перед переходом на новый сервер CSQTT.',[
      E('div',{'class':'csqtt-note'},'Будут очищены только адрес сервера, пароль и источники TURN. Остальные настройки сохранятся.'),
      E('div',{'class':'csqtt-spacer'}),resetButton

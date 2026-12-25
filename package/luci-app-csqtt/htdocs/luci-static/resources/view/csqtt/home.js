@@ -108,7 +108,8 @@ return view.extend({
   var started=Number((data[2]||'0').trim())||0, active=state==='tunnel_up'&&Number(stats.workers||0)>0, isRunning=state!=='stopped', auto=(data[3].stdout||'').trim()==='1', led=ledInfo(data[4]);
   var configured=Number(uci.get('csqtt-client','main','workers')||18), allHashes=hashes();
   var used=Math.min(allHashes.length,Math.ceil(configured/9)), peer=uci.get('csqtt-client','main','peer')||'', server=peer||'Не настроен';
-  var needsSetup=!peer || !(uci.get('csqtt-client','main','password')||'') || !allHashes.length;
+  var turnSource=uci.get('csqtt-client','main','turn_source')||'vk_teams', workspace=turnSource!=='vk_calls';
+  var needsSetup=!peer || !(uci.get('csqtt-client','main','password')||'') || (!workspace && !allHashes.length);
   var autoText=E('strong',{},auto?'Включён':'Выключен'),autoInput=E('input',{'type':'checkbox'});
   autoInput.checked=auto;
   autoInput.addEventListener('change',function(ev){
@@ -124,6 +125,22 @@ return view.extend({
     return fs.exec('/usr/sbin/csqttctl',[(current||'stopped').trim()!=='stopped'?'stop':'start']);
    }).then(function(){window.setTimeout(function(){location.reload()},700)}).catch(function(e){button.disabled=false;ui.addNotification(null,E('p',{},e.message||String(e)),'error')});
   }));
+  var actions=[toggleButton,E('button',{'class':'btn cbi-button cbi-button-action','click':ui.createHandlerFn(this,function(ev){ev.currentTarget.disabled=true;return fs.exec('/usr/sbin/csqttctl',['restart']).then(function(){window.setTimeout(function(){location.reload()},900)})})},'↻ Перезапустить CSQTT')];
+  if(!workspace)actions.push(E('button',{'class':'btn','click':ui.createHandlerFn(this,this.addHash)},'+ Добавить ссылку VK'));
+  var sourcePanel=workspace
+   ? E('div',{'class':'csqtt-panel'},[
+     E('div',{'class':'csqtt-panel-head'},[E('div',{'class':'csqtt-panel-title'},'Источник TURN'),E('span',{'style':'color:var(--muted);font-size:12px'},'VK Workspace')]),
+     E('div',{'style':'font-size:23px;font-weight:730'},'VK Teams'),
+     E('p',{'style':'color:var(--muted);font-size:12px'},'Гостевые TURN-креды выдаются автоматически. VK-аккаунт, VK-хеши и ручная ссылка на звонок не нужны.'),
+     E('p',{'style':'color:var(--muted);font-size:12px'},'Комната VK Teams создаётся и переиспользуется клиентом автоматически.')
+    ])
+   : E('div',{'class':'csqtt-panel'},[
+     E('div',{'class':'csqtt-panel-head'},[E('div',{'class':'csqtt-panel-title'},'VK-хэши'),E('button',{'class':'btn cbi-button cbi-button-add','click':ui.createHandlerFn(this,this.addHash)},'+')]),
+     E('div',{'style':'font-size:23px;font-weight:730'},'Используется '+used+' из '+allHashes.length),
+     E('div',{'class':'csqtt-progress'},E('i',{'style':'width:'+(allHashes.length?Math.min(100,used/allHashes.length*100):0)+'%'})),
+     E('p',{'style':'color:var(--muted);font-size:12px'},configured+' воркеров · '+Math.ceil(configured/9)+' группы TURN'),
+     E('div',{'class':'csqtt-hashes'},allHashes.length?allHashes.map(function(h,i){return E('span',{'class':'csqtt-chip','title':h},'#'+(i+1)+' '+h.slice(0,7)+'…')}):[E('span',{'style':'color:var(--muted)'},'Хэши ещё не добавлены')])
+    ]);
   var root=E('div',{'class':'csqtt-page'},[
    E('style',{},'.csqtt-page{--card:rgba(24,32,46,.9);--line:rgba(148,163,184,.14);--muted:#94a3b8}.csqtt-hero{padding:24px;border-radius:18px;background:linear-gradient(135deg,#0f172a,#172554 58%,#164e63);color:#fff;box-shadow:0 14px 35px rgba(15,23,42,.22);margin-bottom:16px}.csqtt-hero-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}.csqtt-title{font-size:27px;font-weight:750;letter-spacing:-.5px}.csqtt-sub{opacity:.7;margin-top:5px}.csqtt-badge{display:inline-flex;align-items:center;gap:8px;padding:8px 13px;border-radius:999px;background:rgba(255,255,255,.1);font-weight:650}.csqtt-dot{width:9px;height:9px;border-radius:50%;box-shadow:0 0 14px currentColor}.csqtt-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px}.csqtt-actions .btn{border-radius:9px;padding:8px 14px}.csqtt-welcome{color:#f8fafc;background:linear-gradient(135deg,rgba(37,99,235,.18),rgba(8,145,178,.12));border:1px solid rgba(96,165,250,.28);border-radius:14px;padding:20px;margin-bottom:14px}.csqtt-welcome h3{margin:0 0 6px;font-size:19px}.csqtt-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:15px 0}.csqtt-step{padding:10px;border-radius:9px;background:rgba(15,23,42,.42);color:#cbd5e1;font-size:12px}.csqtt-step b{display:block;color:#93c5fd;margin-bottom:3px}.csqtt-grid{display:grid;grid-template-columns:repeat(4,minmax(150px,1fr));gap:12px}.csqtt-metric,.csqtt-panel{color:#f8fafc;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 5px 18px rgba(0,0,0,.13)}.csqtt-metric{padding:17px}.csqtt-metric-label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.055em}.csqtt-metric-value{font-size:23px;font-weight:730;margin:7px 0 4px}.csqtt-metric-sub{color:var(--muted);font-size:12px;min-height:18px}.csqtt-panels{display:grid;grid-template-columns:1.35fr 1fr;gap:12px;margin-top:12px}.csqtt-panel{padding:18px}.csqtt-panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}.csqtt-panel-title{font-size:17px;font-weight:700}.csqtt-row{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}.csqtt-row:last-child{border:0}.csqtt-row span:first-child{color:var(--muted)}.csqtt-hashes{display:flex;gap:7px;flex-wrap:wrap}.csqtt-chip{font-family:monospace;font-size:12px;padding:5px 8px;border-radius:7px;background:rgba(59,130,246,.14);color:#93c5fd}.csqtt-switch{display:flex;align-items:center;gap:9px;cursor:pointer}.csqtt-switch input{width:36px;height:19px}.csqtt-progress{height:7px;border-radius:8px;background:rgba(100,116,139,.2);overflow:hidden;margin-top:9px}.csqtt-progress i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#3b82f6,#22c55e)}.csqtt-podkop{margin-top:14px;padding:22px;color:#f8fafc;border-radius:18px;background:linear-gradient(135deg,#24113f,#312e81 58%,#4338ca);border:1px solid rgba(196,181,253,.22);box-shadow:0 12px 28px rgba(49,46,129,.22)}.csqtt-podkop-top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}.csqtt-podkop-title{font-size:21px;font-weight:750}.csqtt-podkop-sub{color:#c4b5fd;margin-top:4px}.csqtt-podkop-grid{display:grid;grid-template-columns:repeat(4,minmax(150px,1fr));gap:10px;margin-top:17px}.csqtt-podkop-item{padding:13px;border-radius:11px;background:rgba(15,23,42,.32);border:1px solid rgba(221,214,254,.12)}.csqtt-podkop-label{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#c4b5fd;margin-bottom:7px}.csqtt-podkop-value{font-weight:700}.csqtt-podkop select{width:100%;color:#111827}.csqtt-podkop-note{margin-top:13px;padding:10px 12px;border-radius:10px;background:rgba(15,23,42,.28);color:#ddd6fe;font-size:12px}.csqtt-developer{text-align:center;color:var(--muted);font-size:12px;padding:18px 8px 4px}.csqtt-developer a{color:#93c5fd;text-decoration:none}@media(max-width:900px){.csqtt-grid{grid-template-columns:repeat(2,1fr)}.csqtt-panels{grid-template-columns:1fr}.csqtt-steps{grid-template-columns:repeat(2,1fr)}.csqtt-podkop-grid{grid-template-columns:repeat(2,1fr)}}@media(max-width:520px){.csqtt-grid,.csqtt-steps,.csqtt-podkop-grid{grid-template-columns:1fr}.csqtt-hero,.csqtt-podkop{padding:19px}}'),
    E('div',{'class':'csqtt-welcome','style':needsSetup?'':'display:none'},[
@@ -143,9 +160,7 @@ return view.extend({
      E('div',{'class':'csqtt-badge'},[E('i',{'id':'csqtt-dot','class':'csqtt-dot'}),E('span',{'id':'csqtt-status'})])
     ]),
     E('div',{'class':'csqtt-actions'},[
-     toggleButton,
-     E('button',{'class':'btn cbi-button cbi-button-action','click':ui.createHandlerFn(this,function(ev){ev.currentTarget.disabled=true;return fs.exec('/usr/sbin/csqttctl',['restart']).then(function(){window.setTimeout(function(){location.reload()},900)})})},'↻ Перезапустить CSQTT'),
-     E('button',{'class':'btn','click':ui.createHandlerFn(this,this.addHash)},'+ Добавить ссылку VK')
+     ...actions
     ])
    ]),
    E('div',{'class':'csqtt-grid'},[
@@ -165,15 +180,9 @@ return view.extend({
       autoInput,autoText
      ])])
     ]),
-    E('div',{'class':'csqtt-panel'},[
-     E('div',{'class':'csqtt-panel-head'},[E('div',{'class':'csqtt-panel-title'},'VK-хэши'),E('button',{'class':'btn cbi-button cbi-button-add','click':ui.createHandlerFn(this,this.addHash)},'+')]),
-     E('div',{'style':'font-size:23px;font-weight:730'},'Используется '+used+' из '+allHashes.length),
-     E('div',{'class':'csqtt-progress'},E('i',{'style':'width:'+(allHashes.length?Math.min(100,used/allHashes.length*100):0)+'%'})),
-     E('p',{'style':'color:var(--muted);font-size:12px'},configured+' воркеров · '+Math.ceil(configured/9)+' группы TURN'),
-     E('div',{'class':'csqtt-hashes'},allHashes.length?allHashes.map(function(h,i){return E('span',{'class':'csqtt-chip','title':h},'#'+(i+1)+' '+h.slice(0,7)+'…')}):[E('span',{'style':'color:var(--muted)'},'Хэши ещё не добавлены')])
-    ])
+    sourcePanel
    ]),
-   E('div',{'class':'csqtt-developer'},['CSQTT LuCI v2.1.9-r1 · Разработчик: Jordan_Dias · ',E('a',{'href':'https://t.me/Jordan_Dias','target':'_blank','rel':'noreferrer'},'Telegram разработчика')])
+   E('div',{'class':'csqtt-developer'},['CSQTT LuCI v2.5.3 · Разработчик: Jordan_Dias · ',E('a',{'href':'https://t.me/Jordan_Dias','target':'_blank','rel':'noreferrer'},'Telegram разработчика')])
   ]);
 
   function paint(s, st, stamp){var x=stateInfo(st,stamp);s.textContent=x.text;s.previousSibling.style.background=x.color;s.previousSibling.style.color=x.color}

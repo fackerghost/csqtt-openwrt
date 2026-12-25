@@ -43,38 +43,55 @@ interface_dns() {
 
 start_service() {
     config_load csqtt-client
-    local enabled peer password hashes did listen workers captcha obfs transport mtu wan table iface dns podkop
+    local enabled peer password hashes did listen workers captcha obfs transport mtu wan table iface dns podkop turn_source teams_profile
     config_get_bool enabled main enabled 0; [ "$enabled" -eq 1 ] || return 0
     if pidof wdtt-client >/dev/null 2>&1; then
         logger -t csqtt-client 'WDTT is running; stop it before starting the separate CSQTT client'
         return 1
     fi
     config_get peer main peer; config_get password main password; config_get hashes main hashes
+    config_get turn_source main turn_source vk_teams
+    config_get teams_profile main teams_room_profile openwrt
     config_get did main device_id openwrt-router; config_get listen main listen 127.0.0.1:9001
-    config_get workers main workers 9; config_get captcha main captcha_mode auto
+    config_get workers main workers 18; config_get captcha main captcha_mode auto
     config_get obfs main obfs audio; config_get mtu main mtu 1380
     config_get transport main turn_transport udp
     config_get wan main wan_interface wan; config_get table main route_table 101
     config_get dns main dns_server auto
     config_get iface main wg_iface csqtt-tun
     config_get_bool podkop main podkop_integration 0
-    [ -n "$peer" ] && [ -n "$password" ] && [ -n "$hashes" ] || { logger -t csqtt-client 'peer/password/hashes required'; return 1; }
+    case "$turn_source" in
+        vk_teams|vk_calls) ;;
+        *) turn_source=vk_teams ;;
+    esac
+    [ -n "$peer" ] && [ -n "$password" ] || { logger -t csqtt-client 'peer/password required'; return 1; }
+    [ "$turn_source" != vk_calls ] || [ -n "$hashes" ] || { logger -t csqtt-client 'VK Calls requires hashes'; return 1; }
+    case "$teams_profile" in
+        ''|*[!A-Za-z0-9_.-]*) teams_profile=openwrt ;;
+    esac
     route_up "$wan" "$table" || return 1
     mkdir -p "$RUN"; chown csqtt:csqtt "$RUN"; chmod 0750 "$RUN"
-    rm -f "$RUN/state" "$RUN/tun.conf" "$RUN/captcha.json" "$RUN/control.fifo" "$RUN/stats.json"
+    rm -f "$RUN/state" "$RUN/tun.conf" "$RUN/captcha.json" "$RUN/control.fifo" "$RUN/stats.json" "$RUN/credentials.json"
     printf '%s\n' starting > "$RUN/state"; chown csqtt:csqtt "$RUN/state"
 	[ "$podkop" -eq 1 ] && printf '%s\n' waiting > "$RUN/podkop.state" || printf '%s\n' disabled > "$RUN/podkop.state"
-    . /usr/share/libubox/jshn.sh
-    json_init; json_add_string password "$password"; json_add_string vk "$hashes"
-    json_dump > "$RUN/credentials.json"; chown csqtt:csqtt "$RUN/credentials.json"; chmod 0600 "$RUN/credentials.json"
-    rm -f "$RUN/password"
+    umask 077
+    printf '%s' "$password" > "$RUN/password"
+    chown csqtt:csqtt "$RUN/password"; chmod 0600 "$RUN/password"
+    local teams_args=""
+    if [ "$turn_source" = vk_teams ]; then
+        mkdir -p /etc/csqtt-client
+        chown csqtt:csqtt /etc/csqtt-client
+        chmod 0700 /etc/csqtt-client
+        [ -f /etc/csqtt-client/teams-room.json ] && chown csqtt:csqtt /etc/csqtt-client/teams-room.json
+        teams_args="--teams-room-mode auto --teams-room-state /etc/csqtt-client/teams-room.json --teams-room-profile $teams_profile"
+    fi
     if [ "$dns" = auto ] || [ -z "$dns" ]; then dns=$(interface_dns "$wan"); fi
     [ -n "$dns" ] && logger -t csqtt-client "Using process-only DNS $dns for interface $wan"
 
     procd_open_instance core
-    procd_set_param command /usr/sbin/csqtt-run --peer "$peer" --credentials-file "$RUN/credentials.json" \
-        --device-id "$did" --listen "$listen" -n "$workers" --captcha-mode "$captcha" --obfs "$obfs" \
-        --turn-transport "$transport" --tun-uds csqtt-tun
+    procd_set_param command /usr/sbin/csqtt-run --peer "$peer" --vk "$hashes" \
+        --listen "$listen" -n "$workers" --captcha-mode "$captcha" --obfs "$obfs" \
+        --turn-transport "$transport" --turn-source "$turn_source" $teams_args --tun-uds csqtt-tun
     procd_set_param user csqtt; procd_set_param group csqtt
     procd_set_param env HOME=/var/run/csqtt-client CSQTT_EVENTS=1
     procd_set_param respawn 3600 5 0; procd_set_param stdout 1; procd_set_param stderr 1

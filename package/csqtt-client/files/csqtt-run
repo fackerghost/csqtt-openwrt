@@ -4,7 +4,14 @@ set -eu
 RUN=/var/run/csqtt-client
 CONTROL=$RUN/control.fifo
 OUTPUT=$RUN/output.fifo
+PASSWORD_FILE=$RUN/password
 mkdir -p "$RUN"
+if [ ! -s "$PASSWORD_FILE" ]; then
+	printf '%s\n' 'csqtt-run: password file is missing or empty' >&2
+	exit 1
+fi
+CSQTT_PASSWORD=$(cat "$PASSWORD_FILE")
+export CSQTT_PASSWORD
 rm -f "$CONTROL" "$OUTPUT"
 mkfifo -m 0600 "$CONTROL"
 mkfifo -m 0600 "$OUTPUT"

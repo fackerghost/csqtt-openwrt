@@ -7,11 +7,14 @@ return view.extend({
  var m=new form.Map('csqtt-client','CSQTT VPN','Клиент для уже установленного CSQTT-сервера.');
  var s=m.section(form.NamedSection,'main','csqtt','Подключение');
  s.option(form.Flag,'enabled','Включено');
- var o=s.option(form.Value,'peer','Сервер CSQTT','IP или домен сервера и порт'); o.datatype='hostport';
- o=s.option(form.Value,'password','Пароль CSQTT'); o.password=true;
- s.option(form.Value,'device_id','Device ID').default='openwrt-router';
+  var o=s.option(form.Value,'peer','Сервер CSQTT','IP или домен сервера и порт'); o.datatype='hostport';
+  o=s.option(form.Value,'password','Пароль CSQTT'); o.password=true;
+  o=s.option(form.ListValue,'turn_source','Источник TURN','VK Workspace / VK Teams получает гостевые TURN-креды без VK-аккаунта и хешей. Режим VK Calls оставлен для совместимости со старыми ручными хешами.');
+  o.value('vk_teams','VK Workspace / VK Teams · без VK-аккаунта');
+  o.value('vk_calls','VK Calls · старые ручные хеши'); o.default='vk_teams';
+  s.option(form.Value,'device_id','Device ID').default='openwrt-router';
  s.option(form.Value,'listen','Локальный UDP endpoint').default='127.0.0.1:9001';
- o=s.option(form.ListValue,'workers','TURN-потоки','9 — рекомендуемый старт для роутера; увеличивайте только после проверки нагрузки и стабильности.'); ['9','18','27','36','45','54','72','90','108','126'].forEach(function(v){o.value(v)}); o.default='9';
+  o=s.option(form.ListValue,'workers','TURN-потоки','18 — рекомендуемый старт для роутера; увеличивайте только после проверки нагрузки и стабильности.'); ['9','18','27','36','45','54','72','90','108','126'].forEach(function(v){o.value(v)}); o.default='18';
  o=s.option(form.ListValue,'captcha_mode','Капча'); o.value('auto','Авто'); o.value('rjs','RJS'); o.value('wv','Только ручная'); o.default='auto';
  o=s.option(form.ListValue,'obfs','RTP-маскировка'); o.value('audio','Audio'); o.value('video','Video'); o.default='audio';
  o=s.option(form.ListValue,'turn_transport','Транспорт до TURN','UDP рекомендуется. TCP/TLS нужен только в сетях, где UDP ограничен.'); o.value('udp','UDP · быстрее и ниже задержка'); o.value('tcp-tls','TCP/TLS · для сетей с блокировкой UDP'); o.default='udp';
@@ -41,7 +44,7 @@ return view.extend({
   theme.style(),theme.hero('Настройки CSQTT','Параметры сервера, исходящего интерфейса, TURN-транспорта и локального TUN. DNS роутера здесь не изменяется.','⚙'),
   E('div',{'class':'csqtt-grid-3'},[
    theme.card('Исходящий интерфейс','CSQTT может работать через WAN или мобильный модем.',[E('div',{'class':'csqtt-big','style':'color:#22c55e'},selected),E('div',{'class':'csqtt-label'},'Выбирается ниже в настройках')]),
-   theme.card('VK-хэши','Добавляются только на главной странице.',E('a',{'href':L.url('admin/services/csqtt/home'),'class':'btn'},'+ Добавить ссылку VK')),
+    theme.card('Источник TURN','VK Workspace не требует VK-аккаунта, хешей и ссылок на звонки. Хеши нужны только для устаревшего VK Calls.',E('a',{'href':L.url('admin/services/csqtt/home'),'class':'btn'},'Открыть состояние')),
    theme.card('Безопасность DNS','Резолвер используется только процессом CSQTT.',E('div',{'class':'csqtt-note'},'Системный DNS OpenWrt остаётся без изменений.'))
   ]),
   E('div',{'class':'csqtt-card','style':'margin:14px 0;background:linear-gradient(135deg,rgba(15,23,42,.96),rgba(30,41,59,.92));border-color:rgba(96,165,250,.22)'},[

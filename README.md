@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/DanilaJonson/csqtt-openwrt/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.0-4fd1ff?style=flat-square" alt="Последний релиз"></a>
+  <a href="https://github.com/fackerghost/csqtt-openwrt/releases/latest"><img src="https://img.shields.io/badge/release-v1.3.0-4fd1ff?style=flat-square" alt="Последний релиз"></a>
   <img src="https://img.shields.io/badge/OpenWrt-25.12.x-00b5e2?style=flat-square" alt="OpenWrt 25.12.x">
   <img src="https://img.shields.io/badge/device-Huasifei_WH3000_Pro-8b7cff?style=flat-square" alt="Huasifei WH3000 Pro">
   <img src="https://img.shields.io/badge/arch-aarch64__cortex--a53-42e6a4?style=flat-square" alt="aarch64_cortex-a53">
@@ -23,6 +23,8 @@ CSQTT превращает TURN-соединение в полноценный �
 ## Возможности
 
 - импорт готовой ссылки `csqtt://` без ручного заполнения параметров;
+- **VK Workspace / VK Teams** — гостевые TURN-креды без VK-аккаунта и VK-хешей;
+- режим **VK Calls** с ручными хешами оставлен для совместимости;
 - нативный интерфейс `csqtt_tun` и отображение состояния подключения;
 - задержка TURN, время работы, активные воркеры и счётчики трафика;
 - полный маршрут домашней сети через CSQTT или выборочная маршрутизация через Podkop;
@@ -34,22 +36,33 @@ CSQTT превращает TURN-соединение в полноценный �
 
 ## Установка
 
-Скачайте из [последнего релиза](https://github.com/DanilaJonson/csqtt-openwrt/releases/latest) три пакета:
+Скачайте из [последнего релиза](https://github.com/fackerghost/csqtt-openwrt/releases/latest) три пакета:
 
-- `csqtt-client-2.1.14-r1.apk` — клиент и системные службы;
-- `luci-app-csqtt-1.0-r22.apk` — интерфейс управления LuCI;
+- `csqtt-client-2.5.3-r1.apk` — клиент 2.5.3 и системные службы;
+- `luci-app-csqtt-1.0-r23.apk` — интерфейс управления LuCI;
 - `luci-app-modem-recovery-1.0-r17.apk` — восстановление мобильного модема.
 
 Передайте их в `/tmp` роутера и установите:
 
 ```sh
 apk add --allow-untrusted \
-  /tmp/csqtt-client-2.1.14-r1.apk \
-  /tmp/luci-app-csqtt-1.0-r22.apk \
+  /tmp/csqtt-client-2.5.3-r1.apk \
+  /tmp/luci-app-csqtt-1.0-r23.apk \
   /tmp/luci-app-modem-recovery-1.0-r17.apk
 ```
 
 После установки откройте **LuCI → Службы → CSQTT → Импорт**, вставьте ссылку `csqtt://` со своего сервера и запустите подключение на главной странице.
+
+## VK Workspace
+
+В настройках CSQTT выберите **Источник TURN → VK Workspace / VK Teams**. В этом
+режиме клиент сам создаёт гостевую комнату VK Teams и получает TURN-креды: VK-аккаунт,
+хеши и ручная ссылка на звонок не нужны. Комната переиспользуется из
+`/etc/csqtt-client/teams-room.json`.
+
+Прежний режим **VK Calls** с ручными хешами оставлен в списке для совместимости,
+но после отключения анонимных звонков VK он требует авторизованных хешей и
+пользовательского VK-аккаунта. Для обычного подключения используйте VK Workspace.
 
 ## Режимы маршрутизации
 
@@ -77,7 +90,23 @@ apk add --allow-untrusted \
 
 ## Происхождение проекта
 
-Клиент собран на основе [amurcanov/csqtt](https://github.com/amurcanov/csqtt) и адаптирован для OpenWrt и Huasifei WH3000 Pro.
+Клиентское ядро 2.5.3 собрано на основе [Afteroid/csqttr](https://github.com/Afteroid/csqttr)
+и OpenWrt-патченных сборок [starkugz/csqtt-openwrt](https://github.com/starkugz/csqtt-openwrt);
+исходный проект — [amurcanov/csqtt](https://github.com/amurcanov/csqtt). Пакет и
+интеграция для OpenWrt/Huasifei WH3000 Pro развиваются в этом репозитории.
+
+Лицензия и обязательные уведомления: [LICENSE](LICENSE), [NOTICE.md](NOTICE.md).
+В пакете устанавливаются также лицензии Gooby под `/usr/share/licenses/csqtt-client/`.
+
+## Сборка
+
+Пакеты для OpenWrt 25.12.5 собираются скриптом `build-openwrt-csqtt.sh`:
+
+```sh
+./build-openwrt-csqtt.sh
+```
+
+Или вручную через GitHub Actions: **Actions → Build CSQTT OpenWrt packages**.
 
 WDTT признан устаревшим и больше не входит в актуальный комплект. Предыдущие выпуски сохранены в архиве релизов.
 
