@@ -83,10 +83,8 @@ start_service() {
     current_state=$(cat "$RUN/state" 2>/dev/null || true)
     case "$current_state" in
         starting|connecting|tunnel_up)
-            if pidof csqtt-run >/dev/null 2>&1; then
-                logger -t csqtt-client "CSQTT is already $current_state; ignoring duplicate start"
-                return 0
-            fi
+            logger -t csqtt-client "CSQTT is already $current_state; ignoring duplicate start"
+            return 0
             ;;
     esac
     config_load csqtt-client
