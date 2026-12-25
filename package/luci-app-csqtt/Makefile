@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-csqtt
 PKG_VERSION:=1.0
-PKG_RELEASE:=25
+PKG_RELEASE:=26
 PKGARCH:=all
 
 include $(INCLUDE_DIR)/package.mk
@@ -27,14 +27,14 @@ define Package/luci-app-csqtt/install
 	$(CP) ./htdocs/* $(1)/www/
 	find $(1)/www -type d -exec chmod 0755 {} \;
 	find $(1)/www -type f -exec chmod 0644 {} \;
-	$(INSTALL_DATA) ./htdocs/luci-static/resources/csqtt/theme.js $(1)/www/luci-static/resources/csqtt/theme25.js
-	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/csqtt/home.js $(1)/www/luci-static/resources/view/csqtt/home25.js
-	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/csqtt/podkop.js $(1)/www/luci-static/resources/view/csqtt/podkop25.js
-	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/csqtt/import.js $(1)/www/luci-static/resources/view/csqtt/import25.js
-	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/csqtt/settings.js $(1)/www/luci-static/resources/view/csqtt/settings25.js
-	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/csqtt/captcha.js $(1)/www/luci-static/resources/view/csqtt/captcha25.js
-	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/csqtt/logs.js $(1)/www/luci-static/resources/view/csqtt/logs25.js
-	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/csqtt/router-led.js $(1)/www/luci-static/resources/view/csqtt/router-led25.js
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/csqtt/theme.js $(1)/www/luci-static/resources/csqtt/theme26.js
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/csqtt/home.js $(1)/www/luci-static/resources/view/csqtt/home26.js
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/csqtt/podkop.js $(1)/www/luci-static/resources/view/csqtt/podkop26.js
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/csqtt/import.js $(1)/www/luci-static/resources/view/csqtt/import26.js
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/csqtt/settings.js $(1)/www/luci-static/resources/view/csqtt/settings26.js
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/csqtt/captcha.js $(1)/www/luci-static/resources/view/csqtt/captcha26.js
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/csqtt/logs.js $(1)/www/luci-static/resources/view/csqtt/logs26.js
+	$(INSTALL_DATA) ./htdocs/luci-static/resources/view/csqtt/router-led.js $(1)/www/luci-static/resources/view/csqtt/router-led26.js
 	$(INSTALL_DATA) ./root/usr/share/luci/menu.d/luci-app-csqtt.json $(1)/usr/share/luci/menu.d/
 	$(INSTALL_DATA) ./root/usr/share/rpcd/acl.d/luci-app-csqtt.json $(1)/usr/share/rpcd/acl.d/
 endef

@@ -3,7 +3,7 @@
 'require fs';
 'require poll';
 'require ui';
-'require csqtt.theme25 as theme';
+'require csqtt.theme26 as theme';
 
 function parse(text) {
  var out={};

@@ -2,7 +2,7 @@
 'require view';
 'require fs';
 'require ui';
-'require csqtt.theme25 as theme';
+'require csqtt.theme26 as theme';
 
 return view.extend({
  load:function(){return Promise.all([

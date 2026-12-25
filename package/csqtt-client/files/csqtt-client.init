@@ -67,7 +67,7 @@ interface_dns() {
 
 start_service() {
     config_load csqtt-client
-    local enabled peer password hashes listen workers captcha obfs transport mtu wan table iface dns podkop turn_source teams_profile teams_args
+    local enabled peer password hashes listen workers captcha obfs transport mtu wan table iface dns podkop turn_source provider
     config_get_bool enabled main enabled 0; [ "$enabled" -eq 1 ] || return 0
     if pidof wdtt-client >/dev/null 2>&1; then
         logger -t csqtt-client 'WDTT is running; stop it before starting the separate CSQTT client'
@@ -75,7 +75,6 @@ start_service() {
     fi
     config_get peer main peer; config_get password main password; config_get hashes main hashes
     config_get turn_source main turn_source vk_teams
-    config_get teams_profile main teams_room_profile openwrt
     config_get listen main listen 127.0.0.1:9001
     config_get workers main workers 18; config_get captcha main captcha_mode auto
     config_get obfs main obfs audio; config_get mtu main mtu 1380
@@ -85,14 +84,12 @@ start_service() {
     config_get iface main wg_iface csqtt-tun
     config_get_bool podkop main podkop_integration 0
     case "$turn_source" in
-        vk_teams|vk_calls) ;;
-        *) turn_source=vk_teams ;;
+        vk_calls) provider=vk_calls ;;
+        vk_teams|vk_workspace) turn_source=vk_teams; provider=vk_workspace ;;
+        *) turn_source=vk_teams; provider=vk_workspace ;;
     esac
     [ -n "$peer" ] && [ -n "$password" ] || { logger -t csqtt-client 'peer/password required'; return 1; }
     [ "$turn_source" != vk_calls ] || [ -n "$hashes" ] || { logger -t csqtt-client 'VK Calls requires hashes'; return 1; }
-    case "$teams_profile" in
-        ''|*[!A-Za-z0-9_.-]*) teams_profile=openwrt ;;
-    esac
     mkdir -p "$RUN"; chown csqtt:csqtt "$RUN"; chmod 0750 "$RUN"
     if ! route_up "$wan" "$table"; then
         printf '%s\n' waiting_network > "$RUN/state"
@@ -106,21 +103,14 @@ start_service() {
     umask 077
     printf '%s' "$password" > "$RUN/password"
     chown csqtt:csqtt "$RUN/password"; chmod 0600 "$RUN/password"
-    teams_args=""
-    if [ "$turn_source" = vk_teams ]; then
-        mkdir -p /etc/csqtt-client
-        chown csqtt:csqtt /etc/csqtt-client
-        chmod 0700 /etc/csqtt-client
-        [ -f /etc/csqtt-client/teams-room.json ] && chown csqtt:csqtt /etc/csqtt-client/teams-room.json
-        teams_args="--teams-room-mode auto --teams-room-state /etc/csqtt-client/teams-room.json --teams-room-profile $teams_profile"
-    fi
     if [ "$dns" = auto ] || [ -z "$dns" ]; then dns=$(interface_dns "$wan"); fi
     [ -n "$dns" ] && logger -t csqtt-client "Using process-only DNS $dns for interface $wan"
 
     procd_open_instance core
     procd_set_param command /usr/sbin/csqtt-run --peer "$peer" --vk "$hashes" \
-        --listen "$listen" -n "$workers" --captcha-mode "$captcha" --obfs "$obfs" \
-        --turn-transport "$transport" --turn-source "$turn_source" $teams_args --tun-uds csqtt-tun
+        --provider "$provider" --listen "$listen" -n "$workers" \
+        --captcha-mode "$captcha" --obfs "$obfs" \
+        --turn-transport "$transport" --tun-uds csqtt-tun
     procd_set_param user csqtt; procd_set_param group csqtt
     procd_set_param env HOME=/var/run/csqtt-client CSQTT_EVENTS=1 CSQTT_DNS_SERVER="$dns"
     procd_set_param respawn 3600 5 0; procd_set_param stdout 1; procd_set_param stderr 1

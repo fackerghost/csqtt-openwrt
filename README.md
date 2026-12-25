@@ -38,16 +38,16 @@ CSQTT превращает TURN-соединение в полноценный �
 
 Скачайте из [последнего релиза](https://github.com/fackerghost/csqtt-openwrt/releases/latest) три пакета:
 
-- `csqtt-client-2.5.3-r1.apk` — клиент 2.5.3 и системные службы;
-- `luci-app-csqtt-1.0-r25.apk` — интерфейс управления LuCI;
+- `csqtt-client-2.5.3-r2.apk` — клиент 2.5.3 и системные службы;
+- `luci-app-csqtt-1.0-r26.apk` — интерфейс управления LuCI;
 - `luci-app-modem-recovery-1.0-r19.apk` — восстановление мобильного модема.
 
 Передайте их в `/tmp` роутера и установите:
 
 ```sh
 apk add --allow-untrusted \
-  /tmp/csqtt-client-2.5.3-r1.apk \
-  /tmp/luci-app-csqtt-1.0-r25.apk \
+  /tmp/csqtt-client-2.5.3-r2.apk \
+  /tmp/luci-app-csqtt-1.0-r26.apk \
   /tmp/luci-app-modem-recovery-1.0-r19.apk
 ```
 
@@ -56,9 +56,8 @@ apk add --allow-untrusted \
 ## VK Workspace
 
 В настройках CSQTT выберите **Источник TURN → VK Workspace / VK Teams**. В этом
-режиме клиент сам создаёт гостевую комнату VK Teams и получает TURN-креды: VK-аккаунт,
-хеши и ручная ссылка на звонок не нужны. Комната переиспользуется из
-`/etc/csqtt-client/teams-room.json`.
+режиме клиент сам создаёт гостевую комнату VK Teams и получает TURN-креды:
+VK-аккаунт, хеши и ручная ссылка на звонок не нужны.
 
 Прежний режим **VK Calls** с ручными хешами оставлен в списке для совместимости,
 но после отключения анонимных звонков VK он требует авторизованных хешей и

@@ -18,6 +18,10 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-unknown-linux-musl
+      - name: Install Zig
+        run: |
+          python3 -m pip install --user ziglang
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Build client
         run: |
           chmod +x build-csqtt-client.sh

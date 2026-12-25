@@ -143,7 +143,7 @@ return view.extend({
      E('div',{'class':'csqtt-panel-head'},[E('div',{'class':'csqtt-panel-title'},'Источник TURN'),E('span',{'style':'color:var(--muted);font-size:12px'},'VK Workspace')]),
      E('div',{'style':'font-size:23px;font-weight:730'},'VK Teams'),
      E('p',{'style':'color:var(--muted);font-size:12px'},'Гостевые TURN-креды выдаются автоматически. VK-аккаунт, VK-хеши и ручная ссылка на звонок не нужны.'),
-     E('p',{'style':'color:var(--muted);font-size:12px'},'Комната VK Teams создаётся и переиспользуется клиентом автоматически.')
+     E('p',{'style':'color:var(--muted);font-size:12px'},'Клиент сам получает гостевую комнату VK Teams и TURN-креды.')
     ])
    : E('div',{'class':'csqtt-panel'},[
      E('div',{'class':'csqtt-panel-head'},[E('div',{'class':'csqtt-panel-title'},'VK-хэши'),E('button',{'class':'btn cbi-button cbi-button-add','click':ui.createHandlerFn(this,this.addHash)},'+')]),

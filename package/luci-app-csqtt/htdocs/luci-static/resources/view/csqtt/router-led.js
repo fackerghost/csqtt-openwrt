@@ -2,7 +2,7 @@
 'require view';
 'require fs';
 'require poll';
-'require csqtt.theme25 as theme';
+'require csqtt.theme26 as theme';
 
 function parseState(raw) {
  var state={mode:'unknown',reason:'unavailable',modem:'0',internet:'0',csqtt_state:'stopped',wg_handshake:'0',updated:'0'};

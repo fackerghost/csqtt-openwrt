@@ -1,6 +1,6 @@
 'use strict';
 'require view'; 'require uci'; 'require ui'; 'require fs';
-'require csqtt.theme25 as theme';
+'require csqtt.theme26 as theme';
 
 function decodeLink(value) {
  var text=(value||'').trim();
