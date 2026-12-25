@@ -83,7 +83,7 @@ while :; do
 	config_get_bool LED_ENABLED main led_enabled 1
 	config_get RED_LED main led_red red:status
 	config_get BLUE_LED main led_blue blue:status
-	config_get MODEM_IFACE main modem_interface modem
+	config_get MODEM_IFACE main wan_interface wan
 	config_get PROBE_IP main led_probe_ip 1.1.1.1
 	config_get POLL main led_poll_seconds 3
 	config_get WG_RAW main wg_iface csqtt-tun
@@ -130,6 +130,16 @@ while :; do
 	client_enabled=$(uci -q get csqtt-client.main.enabled 2>/dev/null || echo 0)
 	pidof csqtt-client >/dev/null 2>&1 || client_enabled=0
 	recovery=$(cat /var/run/modem-recovery/state 2>/dev/null || echo idle)
+	TUN_IFACE=$(printf '%s' "$WG_RAW" | tr '-' '_')
+	workers=$(jsonfilter -i "$RUN/stats.json" -e '@.workers' 2>/dev/null || echo 0)
+	csqtt_ok=0
+	if [ "$client_enabled" = 1 ] && [ "$csqtt_state" = tunnel_up ] && \
+		ip link show dev "$TUN_IFACE" >/dev/null 2>&1 && [ "${workers:-0}" -gt 0 ]; then
+		csqtt_ok=1
+	fi
+	if [ "$csqtt_ok" = 1 ]; then
+		handshake=1; mode=purple; reason=csqtt_tunnel
+	else
 	case "$recovery" in
 		stopping|resetting|resetting_5gmodem|waiting_modem|connecting|checking|reconnecting)
 			mode=red_blink; reason=modem_recovery ;;
@@ -153,6 +163,7 @@ while :; do
 				esac
 			fi ;;
 	esac
+	fi
 
 	mode_is_applied "$mode" || apply_mode "$mode"
 	write_state "$mode" "$reason" "$modem" "$internet" "$csqtt_state" "$handshake"

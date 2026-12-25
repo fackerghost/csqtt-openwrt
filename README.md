@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/fackerghost/csqtt-openwrt/releases/latest"><img src="https://img.shields.io/badge/release-v1.3.0-4fd1ff?style=flat-square" alt="Последний релиз"></a>
+  <a href="https://github.com/fackerghost/csqtt-openwrt/releases/latest"><img src="https://img.shields.io/badge/release-v1.3.1-4fd1ff?style=flat-square" alt="Последний релиз"></a>
   <img src="https://img.shields.io/badge/OpenWrt-25.12.x-00b5e2?style=flat-square" alt="OpenWrt 25.12.x">
   <img src="https://img.shields.io/badge/device-Huasifei_WH3000_Pro-8b7cff?style=flat-square" alt="Huasifei WH3000 Pro">
   <img src="https://img.shields.io/badge/arch-aarch64__cortex--a53-42e6a4?style=flat-square" alt="aarch64_cortex-a53">
@@ -38,7 +38,7 @@ CSQTT превращает TURN-соединение в полноценный �
 
 Скачайте из [последнего релиза](https://github.com/fackerghost/csqtt-openwrt/releases/latest) три пакета:
 
-- `csqtt-client-2.5.3-r2.apk` — клиент 2.5.3 и системные службы;
+- `csqtt-client-2.5.3-r3.apk` — клиент 2.5.3 и системные службы;
 - `luci-app-csqtt-1.0-r26.apk` — интерфейс управления LuCI;
 - `luci-app-modem-recovery-1.0-r19.apk` — восстановление мобильного модема.
 
@@ -46,7 +46,7 @@ CSQTT превращает TURN-соединение в полноценный �
 
 ```sh
 apk add --allow-untrusted \
-  /tmp/csqtt-client-2.5.3-r2.apk \
+  /tmp/csqtt-client-2.5.3-r3.apk \
   /tmp/luci-app-csqtt-1.0-r26.apk \
   /tmp/luci-app-modem-recovery-1.0-r19.apk
 ```
