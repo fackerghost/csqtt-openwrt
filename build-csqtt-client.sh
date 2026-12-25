@@ -18,9 +18,6 @@ command -v zig >/dev/null 2>&1 || {
 }
 command -v cargo-zigbuild >/dev/null 2>&1 || cargo install cargo-zigbuild --locked
 
-export CC_aarch64_unknown_linux_musl="zig cc -target aarch64-linux-musl"
-export CXX_aarch64_unknown_linux_musl="zig c++ -target aarch64-linux-musl"
-export AR_aarch64_unknown_linux_musl="zig ar"
 export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static"
 
 rustup target add aarch64-unknown-linux-musl
