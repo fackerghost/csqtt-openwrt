@@ -1,0 +1,30 @@
+#!/bin/sh
+
+[ "$ACTION" = ifup ] || [ "$ACTION" = ifupdate ] || exit 0
+[ -r /etc/config/csqtt-client ] || exit 0
+
+. /lib/functions.sh
+. /lib/functions/network.sh
+
+config_load csqtt-client || exit 0
+config_get_bool enabled main enabled 0
+[ "$enabled" -eq 1 ] || exit 0
+config_get wan main wan_interface wan
+[ -n "$wan" ] || exit 0
+
+matched=0
+[ "$INTERFACE" = "$wan" ] && matched=1
+case "$INTERFACE" in
+	"${wan}_"*) matched=1 ;;
+esac
+if [ "$matched" = 0 ] && [ -n "$DEVICE" ]; then
+	network_get_device wantdev "$wan" 2>/dev/null || wantdev=""
+	[ -n "$wantdev" ] && [ "$DEVICE" = "$wantdev" ] && matched=1
+fi
+[ "$matched" = 1 ] || exit 0
+
+state=$(cat /var/run/csqtt-client/state 2>/dev/null || true)
+[ "$state" = waiting_network ] || exit 0
+
+logger -t csqtt-client "Uplink $INTERFACE is up; retrying CSQTT start"
+/etc/init.d/csqtt-client start >/dev/null 2>&1

@@ -92,6 +92,21 @@ while :; do
 	[ "$POLL" -ge 2 ] 2>/dev/null || POLL=2
 	[ "$POLL" -le 30 ] 2>/dev/null || POLL=30
 
+	# Boot race: the interface may appear after the init script first tried
+	# route_up. Retry periodically while the client is waiting for the uplink.
+	wait_state=$(cat "$RUN/state" 2>/dev/null || true)
+	wait_enabled=$(uci -q get csqtt-client.main.enabled 2>/dev/null || echo 0)
+	if [ "$wait_state" = waiting_network ] && [ "$wait_enabled" = 1 ]; then
+		wait_json=$(ubus call "network.interface.$MODEM_IFACE" status 2>/dev/null || true)
+		wait_up=$(printf '%s' "$wait_json" | jsonfilter -e '@.up' 2>/dev/null || true)
+		wait_dev=$(printf '%s' "$wait_json" | jsonfilter -e '@.l3_device' 2>/dev/null || true)
+		if [ "$wait_up" = true ] && [ -n "$wait_dev" ] && \
+			ip -4 addr show dev "$wait_dev" 2>/dev/null | grep -q 'inet '; then
+			logger -t csqtt-led "Uplink $MODEM_IFACE is ready; retrying CSQTT start"
+			/etc/init.d/csqtt-client start >/dev/null 2>&1
+		fi
+	fi
+
 	if [ "$LED_ENABLED" -ne 1 ]; then
 		write_state off disabled 0 0 stopped 0
 		sleep "$POLL"

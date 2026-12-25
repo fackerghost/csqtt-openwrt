@@ -1,3 +1,15 @@
+## v1.3.2 — 2026-12-25
+
+Пакеты Huasifei: `csqtt-client 2.5.3-r4`, `luci-app-csqtt 1.0-r26`,
+`luci-app-modem-recovery 1.0-r19`.
+
+- Добавлен автоматический повтор запуска после загрузки, если исходящий
+  интерфейс (SIM/MBIM или WAN) появляется позже CSQTT.
+- Hotplug-скрипт `iface` запускает клиент при событии `ifup`/`ifupdate`
+  настроенного `wan_interface`.
+- Периодическая проверка в `csqtt-led` повторяет запуск, пока состояние
+  `waiting_network` и на uplink уже есть IPv4. Ручной «Старт» больше не нужен.
+
 ## v1.3.1 — 2026-12-25
 
 Пакеты Huasifei: `csqtt-client 2.5.3-r3`, `luci-app-csqtt 1.0-r26`,
