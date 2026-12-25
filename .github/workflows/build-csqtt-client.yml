@@ -1,0 +1,30 @@
+name: Build Afteroid CSQTT client
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake clang curl git xz-utils
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-musl
+      - name: Build client
+        run: |
+          chmod +x build-csqtt-client.sh
+          ./build-csqtt-client.sh
+      - name: Upload client
+        uses: actions/upload-artifact@v4
+        with:
+          name: afteroid-csqtt-client
+          path: package/csqtt-client/files/csqtt-client
+          if-no-files-found: error
