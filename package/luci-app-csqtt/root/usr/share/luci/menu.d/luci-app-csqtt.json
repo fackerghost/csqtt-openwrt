@@ -1,10 +1,10 @@
 {
  "admin/services/csqtt": { "title": "CSQTT VPN", "order": 46, "action": { "type": "firstchild" }, "depends": { "acl": [ "luci-app-csqtt" ] } },
- "admin/services/csqtt/home": { "title": "Главная", "order": 10, "action": { "type": "view", "path": "csqtt/home21" } },
- "admin/services/csqtt/podkop": { "title": "Podkop", "order": 12, "action": { "type": "view", "path": "csqtt/podkop21" } },
- "admin/services/csqtt/import": { "title": "Источники TURN", "order": 15, "action": { "type": "view", "path": "csqtt/import21" } },
- "admin/services/csqtt/settings": { "title": "Настройки", "order": 20, "action": { "type": "view", "path": "csqtt/settings21" } },
- "admin/services/csqtt/captcha": { "title": "Капча", "order": 30, "action": { "type": "view", "path": "csqtt/captcha21" } },
- "admin/services/csqtt/logs": { "title": "Логи", "order": 40, "action": { "type": "view", "path": "csqtt/logs21" } },
- "admin/modem/csqtt-led": { "title": "Индикация CSQTT", "order": 41, "action": { "type": "view", "path": "csqtt/router-led21" }, "depends": { "acl": [ "luci-app-csqtt" ] } }
+ "admin/services/csqtt/home": { "title": "Главная", "order": 10, "action": { "type": "view", "path": "csqtt/home25" } },
+ "admin/services/csqtt/podkop": { "title": "Podkop", "order": 12, "action": { "type": "view", "path": "csqtt/podkop25" } },
+ "admin/services/csqtt/import": { "title": "Источники TURN", "order": 15, "action": { "type": "view", "path": "csqtt/import25" } },
+ "admin/services/csqtt/settings": { "title": "Настройки", "order": 20, "action": { "type": "view", "path": "csqtt/settings25" } },
+ "admin/services/csqtt/captcha": { "title": "Капча", "order": 30, "action": { "type": "view", "path": "csqtt/captcha25" } },
+ "admin/services/csqtt/logs": { "title": "Логи", "order": 40, "action": { "type": "view", "path": "csqtt/logs25" } },
+ "admin/modem/csqtt-led": { "title": "Индикация CSQTT", "order": 41, "action": { "type": "view", "path": "csqtt/router-led25" }, "depends": { "acl": [ "luci-app-csqtt" ] } }
 }

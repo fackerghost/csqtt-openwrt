@@ -5,6 +5,7 @@
 RUN=/var/run/csqtt-client
 STATE_FILE=$RUN/led.state
 MODE_FILE=$RUN/led.mode
+mkdir -p "$RUN"
 
 safe_led() {
 	printf '%s' "$1" | grep -Eq '^[A-Za-z0-9:_-]{1,64}$' || return 1
@@ -26,6 +27,7 @@ led_timer() {
 
 apply_mode() {
 	local mode=$1
+	mkdir -p "$RUN"
 	case "$mode" in
 		blue)
 			led_none "$RED_LED" 0; led_none "$BLUE_LED" 1 ;;
@@ -114,8 +116,13 @@ while :; do
 		ping -I "$l3dev" -c 1 -W 2 "$PROBE_IP" >/dev/null 2>&1 && internet=1
 	fi
 	turn_host=$(cat "$RUN/turn.host" 2>/dev/null || true)
+	# Some cellular networks do not answer public ICMP probes. A responding TURN
+	# endpoint still proves connectivity on this particular modem interface.
+	if [ "$internet" = 0 ] && [ "$iface_up" = true ] && [ -n "$l3dev" ] && [ -n "$turn_host" ]; then
+		ping -I "$l3dev" -c 1 -W 2 "$turn_host" >/dev/null 2>&1 && internet=1
+	fi
 	if [ -n "$turn_host" ]; then
-		turn_rtt=$(ping -c 1 -W 2 "$turn_host" 2>/dev/null | sed -n 's/.*time=\([0-9.]*\).*/\1/p' | head -n 1)
+		turn_rtt=$(ping -I "$l3dev" -c 1 -W 2 "$turn_host" 2>/dev/null | sed -n 's/.*time=\([0-9.]*\).*/\1/p' | head -n 1)
 		[ -n "$turn_rtt" ] && printf '%s\n' "$turn_rtt" > "$RUN/turn_rtt_ms"
 	fi
 

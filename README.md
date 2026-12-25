@@ -39,16 +39,16 @@ CSQTT превращает TURN-соединение в полноценный �
 Скачайте из [последнего релиза](https://github.com/fackerghost/csqtt-openwrt/releases/latest) три пакета:
 
 - `csqtt-client-2.5.3-r1.apk` — клиент 2.5.3 и системные службы;
-- `luci-app-csqtt-1.0-r23.apk` — интерфейс управления LuCI;
-- `luci-app-modem-recovery-1.0-r17.apk` — восстановление мобильного модема.
+- `luci-app-csqtt-1.0-r25.apk` — интерфейс управления LuCI;
+- `luci-app-modem-recovery-1.0-r19.apk` — восстановление мобильного модема.
 
 Передайте их в `/tmp` роутера и установите:
 
 ```sh
 apk add --allow-untrusted \
   /tmp/csqtt-client-2.5.3-r1.apk \
-  /tmp/luci-app-csqtt-1.0-r23.apk \
-  /tmp/luci-app-modem-recovery-1.0-r17.apk
+  /tmp/luci-app-csqtt-1.0-r25.apk \
+  /tmp/luci-app-modem-recovery-1.0-r19.apk
 ```
 
 После установки откройте **LuCI → Службы → CSQTT → Импорт**, вставьте ссылку `csqtt://` со своего сервера и запустите подключение на главной странице.

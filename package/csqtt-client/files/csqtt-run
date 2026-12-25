@@ -24,6 +24,7 @@ cleanup() {
 	[ -n "$child" ] && kill "$child" 2>/dev/null || true
 	[ -n "$child" ] && wait "$child" 2>/dev/null || true
 	rm -f "$CONTROL" "$OUTPUT"
+	rm -f "$RUN/client.pid"
 }
 trap 'cleanup; exit 143' INT TERM
 trap cleanup EXIT
@@ -50,6 +51,7 @@ refresh_turn_rtt() {
 
 /usr/sbin/csqtt-client "$@" <&3 >"$OUTPUT" 2>&1 &
 child=$!
+printf '%s\n' "$child" > "$RUN/client.pid"
 while IFS= read -r line; do
 	printf '%s\n' "$line"
 	case "$line" in
@@ -83,7 +85,17 @@ while IFS= read -r line; do
 		__CSQTT_EVENT__\|ERROR\|*)
 			payload=${line#*|ERROR|}
 			fatal=$(printf '%s' "$payload" | jsonfilter -e '@.fatal' 2>/dev/null || echo false)
-			[ "$fatal" = true ] && printf '%s\n' error > "$RUN/state"
+			if [ "$fatal" = true ]; then
+				printf '%s\n' "$payload" > "$RUN/error.json.tmp"
+				mv "$RUN/error.json.tmp" "$RUN/error.json"
+				printf '%s\n' error > "$RUN/state"
+			fi
+			;;
+		__CSQTT_EVENT__\|STOPPED\|*)
+			if [ ! -s "$RUN/error.json" ]; then printf '%s\n' stopped > "$RUN/state"; fi
+			;;
+		__CSQTT_EVENT__\|PROGRESS\|*)
+			if [ "$(cat "$RUN/state" 2>/dev/null)" = starting ]; then printf '%s\n' connecting > "$RUN/state"; fi
 			;;
 		CAPTCHA_SOLVE\|*)
 			value=${line#CAPTCHA_SOLVE|}; mode=${value%%|*}; value=${value#*|}; url=${value%%|*}
@@ -97,4 +109,10 @@ set +e
 wait "$child"
 result=$?
 child=''
+rm -f "$RUN/client.pid"
+# Permanent authentication/protocol errors need a settings change, not an
+# endless procd restart loop. Keep the supervisor idle and interruptible.
+if [ -s "$RUN/error.json" ]; then
+	while :; do sleep 30 & wait "$!"; done
+fi
 exit "$result"

@@ -7,20 +7,44 @@ USE_PROCD=1
 RULE_PRIORITY=92
 RUN=/var/run/csqtt-client
 
+boot() {
+    # A manual stop is a runtime choice; boot follows the saved autostart flag.
+    config_load csqtt-client
+    local autostart enabled
+    config_get_bool autostart main autostart 0
+    [ "$autostart" -eq 1 ] || return 0
+    config_get_bool enabled main enabled 0
+    if [ "$enabled" -ne 1 ]; then
+        uci set csqtt-client.main.enabled=1
+        uci commit csqtt-client
+    fi
+    logger -t csqtt-client 'Autostart enabled; starting client on boot'
+    start
+}
+
 route_down() {
     local table="$1" n=0
     while ip -4 rule del priority "$RULE_PRIORITY" 2>/dev/null; do n=$((n+1)); [ "$n" -ge 8 ] && break; done
     ip -4 route flush table "$table" 2>/dev/null || true
 }
 route_up() {
-    local wan="$1" table="$2" uid dev gw
+    local wan="$1" table="$2" uid dev gw child
     uid=$(id -u csqtt) || return 1
     network_flush_cache; network_get_device dev "$wan" || return 1
     route_down "$table"
-    if network_get_gateway gw "$wan" && [ -n "$gw" ]; then
+    network_get_gateway gw "$wan" || gw=''
+    # MBIM/QMI put the IPv4 lease and gateway on a dynamic child interface.
+    if [ -z "$gw" ]; then
+        child="${wan}_4"
+        network_get_gateway gw "$child" || gw=''
+    fi
+    if [ -n "$gw" ]; then
         ip -4 route replace table "$table" default via "$gw" dev "$dev" onlink || return 1
-    else
+    elif ip -4 addr show dev "$dev" | grep -q 'inet '; then
         ip -4 route replace table "$table" default dev "$dev" || return 1
+    else
+        logger -t csqtt-client "No IPv4 address on $wan ($dev); waiting for interface"
+        return 1
     fi
     ip -4 rule add priority "$RULE_PRIORITY" uidrange "$uid-$uid" lookup "$table"
 }
@@ -43,7 +67,7 @@ interface_dns() {
 
 start_service() {
     config_load csqtt-client
-    local enabled peer password hashes did listen workers captcha obfs transport mtu wan table iface dns podkop turn_source teams_profile
+    local enabled peer password hashes listen workers captcha obfs transport mtu wan table iface dns podkop turn_source teams_profile teams_args
     config_get_bool enabled main enabled 0; [ "$enabled" -eq 1 ] || return 0
     if pidof wdtt-client >/dev/null 2>&1; then
         logger -t csqtt-client 'WDTT is running; stop it before starting the separate CSQTT client'
@@ -52,7 +76,7 @@ start_service() {
     config_get peer main peer; config_get password main password; config_get hashes main hashes
     config_get turn_source main turn_source vk_teams
     config_get teams_profile main teams_room_profile openwrt
-    config_get did main device_id openwrt-router; config_get listen main listen 127.0.0.1:9001
+    config_get listen main listen 127.0.0.1:9001
     config_get workers main workers 18; config_get captcha main captcha_mode auto
     config_get obfs main obfs audio; config_get mtu main mtu 1380
     config_get transport main turn_transport udp
@@ -69,15 +93,20 @@ start_service() {
     case "$teams_profile" in
         ''|*[!A-Za-z0-9_.-]*) teams_profile=openwrt ;;
     esac
-    route_up "$wan" "$table" || return 1
     mkdir -p "$RUN"; chown csqtt:csqtt "$RUN"; chmod 0750 "$RUN"
-    rm -f "$RUN/state" "$RUN/tun.conf" "$RUN/captcha.json" "$RUN/control.fifo" "$RUN/stats.json" "$RUN/credentials.json"
+    if ! route_up "$wan" "$table"; then
+        printf '%s\n' waiting_network > "$RUN/state"
+        chown csqtt:csqtt "$RUN/state"
+        logger -t csqtt-client "Waiting for uplink $wan; will start when the interface is ready"
+        return 0
+    fi
+    rm -f "$RUN/state" "$RUN/tun.conf" "$RUN/captcha.json" "$RUN/control.fifo" "$RUN/stats.json" "$RUN/error.json" "$RUN/tunnel.started" "$RUN/handshake_ms" "$RUN/turn.host" "$RUN/client.pid" "$RUN/credentials.json"
     printf '%s\n' starting > "$RUN/state"; chown csqtt:csqtt "$RUN/state"
 	[ "$podkop" -eq 1 ] && printf '%s\n' waiting > "$RUN/podkop.state" || printf '%s\n' disabled > "$RUN/podkop.state"
     umask 077
     printf '%s' "$password" > "$RUN/password"
     chown csqtt:csqtt "$RUN/password"; chmod 0600 "$RUN/password"
-    local teams_args=""
+    teams_args=""
     if [ "$turn_source" = vk_teams ]; then
         mkdir -p /etc/csqtt-client
         chown csqtt:csqtt /etc/csqtt-client
@@ -93,7 +122,7 @@ start_service() {
         --listen "$listen" -n "$workers" --captcha-mode "$captcha" --obfs "$obfs" \
         --turn-transport "$transport" --turn-source "$turn_source" $teams_args --tun-uds csqtt-tun
     procd_set_param user csqtt; procd_set_param group csqtt
-    procd_set_param env HOME=/var/run/csqtt-client CSQTT_EVENTS=1
+    procd_set_param env HOME=/var/run/csqtt-client CSQTT_EVENTS=1 CSQTT_DNS_SERVER="$dns"
     procd_set_param respawn 3600 5 0; procd_set_param stdout 1; procd_set_param stderr 1
     procd_set_param limits nofile='65535 65535'; procd_set_param term_timeout 10
     procd_close_instance
@@ -108,8 +137,15 @@ stop_service() {
     config_get table main route_table 101; config_get iface main wg_iface csqtt-tun; config_get_bool podkop main podkop_integration 0
     /usr/sbin/csqttctl podkop restore >/dev/null 2>&1 || true
     /usr/sbin/csqttctl wg-down "$iface" >/dev/null 2>&1 || true
-    route_down "$table"; printf '%s\n' stopped > "$RUN/state"
+    route_down "$table"; mkdir -p "$RUN"; printf '%s\n' stopped > "$RUN/state"
     [ "$podkop" -eq 1 ] && printf '%s\n' proxy > "$RUN/podkop.state" || printf '%s\n' disabled > "$RUN/podkop.state"
 }
-service_triggers() { procd_add_reload_trigger csqtt-client; }
+service_triggers() {
+    procd_add_reload_trigger csqtt-client
+    config_load csqtt-client
+    local wan
+    config_get wan main wan_interface wan
+    procd_add_interface_trigger "interface.*" "$wan" /etc/init.d/csqtt-client reload
+    procd_add_interface_trigger "interface.*" "${wan}_4" /etc/init.d/csqtt-client reload
+}
 reload_service() { stop; start; }

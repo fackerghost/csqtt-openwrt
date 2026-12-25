@@ -17,15 +17,34 @@ cleanup() {
 	ip link set dev "$IFACE" down >/dev/null 2>&1 || true
 	rm -f "$RUN/tunnel.started"
 }
-trap 'cleanup; exit 0' INT TERM EXIT
-
-/usr/sbin/csqtt-tunfd "$IFACE" csqtt-tun || {
-	printf '%s\n' tun_error > "$STATE"
-	exit 1
-}
+trap 'exit 0' INT TERM
+trap cleanup EXIT
+attached_pid=''
+route_mode=''
 
 while :; do
 	state=$(cat "$STATE" 2>/dev/null || true)
+	# pidof also matches the init script while /etc/init.d/csqtt-client runs.
+	# The wrapper records the actual child PID, stable across service commands.
+	client_pid=$(cat "$RUN/client.pid" 2>/dev/null || true)
+	case "$client_pid" in ''|*[!0-9]*) client_pid='';; esac
+	[ -n "$client_pid" ] && kill -0 "$client_pid" 2>/dev/null || client_pid=''
+	if [ -n "$client_pid" ] && [ "$client_pid" != "$attached_pid" ] && [ "$state" != error ] && [ "$state" != stopped ]; then
+		# A restarted watcher must reuse the descriptor already held by the client.
+		if grep -qs "^iff:[[:space:]]*$IFACE\$" /proc/"$client_pid"/fdinfo/* || /usr/sbin/csqtt-tunfd "$IFACE" csqtt-tun csqtt; then
+			attached_pid=$client_pid
+			state=$(cat "$STATE" 2>/dev/null || true)
+			case "$state" in
+				tun_error|tunnel_up)
+					if [ -s "$RUN/tun.conf" ] && [ ! -s "$RUN/error.json" ]; then state=tun_config_ready; fi
+					;;
+			esac
+		else
+			[ -s "$RUN/error.json" ] || printf '%s\n' tun_error > "$STATE"
+			sleep 2
+			continue
+		fi
+	fi
 	case "$state" in
 		tun_config_ready)
 			ipaddr=$(sed -n 's/^ip=//p' "$RUN/tun.conf" 2>/dev/null | head -n1)
@@ -47,14 +66,20 @@ while :; do
 				else
 					/usr/sbin/csqttctl podkop vpn >/dev/null 2>&1 || true
 				fi
+				route_mode=podkop
 			else
 				[ -s "$PODKOP_ACTIVE" ] && /usr/sbin/csqttctl podkop restore >/dev/null 2>&1 || true
-				/usr/sbin/csqttctl route-mode on >/dev/null 2>&1 || true
+				if [ "$route_mode" != full ]; then
+					/usr/sbin/csqttctl route-mode on >/dev/null 2>&1 && route_mode=full
+				fi
 			fi
 			;;
 		stopped|error|tun_error)
 			[ -s "$PODKOP_ACTIVE" ] && /usr/sbin/csqttctl podkop restore >/dev/null 2>&1 || true
 			/usr/sbin/csqttctl route-mode off >/dev/null 2>&1 || true
+			route_mode=''
+			ip link set dev "$IFACE" down >/dev/null 2>&1 || true
+			rm -f "$RUN/tunnel.started"
 			;;
 	esac
 	sleep 2

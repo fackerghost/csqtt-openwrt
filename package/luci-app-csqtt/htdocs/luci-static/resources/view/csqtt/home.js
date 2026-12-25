@@ -8,7 +8,7 @@
 function stateInfo(state, active) {
  if (active) return { text:'CSQTT работает', color:'#22c55e', glow:'rgba(34,197,94,.18)' };
  var states={
-  starting:['Запуск CSQTT…','#3b82f6'], connecting:['Подключение к TURN…','#3b82f6'],
+  starting:['Запуск CSQTT…','#3b82f6'], waiting_network:['Ожидание исходящего интерфейса…','#3b82f6'], connecting:['Подключение к TURN…','#3b82f6'],
   captcha_requested:['Требуется капча','#f59e0b'], captcha_passed:['Капча пройдена','#06b6d4'],
   tun_config_ready:['TURN подключён · настройка TUN','#06b6d4'], tunnel_up:['CSQTT TUN работает','#22c55e'],
   tun_error:['Ошибка TUN-интерфейса','#ef4444'], error:['Ошибка подключения','#ef4444'], stopped:['Остановлен','#64748b']
@@ -54,6 +54,8 @@ function ledInfo(text) {
  (text||'').split('\n').forEach(function(line){var p=line.indexOf('=');if(p>0)values[line.slice(0,p)]=line.slice(p+1)});
  var modes={blue:['Синий · Proxy','#60a5fa'],blue_blink:['Синий мигает · запуск CSQTT','#60a5fa'],purple:['Фиолетовый · CSQTT TUN','#c084fc'],red_blink:['Красный мигает · ошибка','#f87171'],red:['Красный · нет связи с модемом','#ef4444'],off:['Отключена','#64748b']};
  var v=modes[values.mode]||['Ожидание данных','#94a3b8'];
+ if(values.reason==='no_packet_flow')v=['Модем обнаружен · нет ответа на проверку','#ef4444'];
+ if(values.reason==='modem_missing')v=['Модем не обнаружен','#ef4444'];
  return {text:v[0],color:v[1]};
 }
 function metric(label, value, sub, accent, id) {
@@ -73,8 +75,9 @@ return view.extend({
     fs.read('/tmp/run/csqtt-client/state').catch(function(){return 'stopped'}),
     fs.read('/tmp/run/csqtt-client/stats.json').catch(function(){return '{}'}),
     fs.read('/tmp/run/csqtt-client/tunnel.started').catch(function(){return '0'}),
-    fs.exec('/usr/sbin/csqttctl',['autostart','status']).catch(function(){return {stdout:'0'}}),
-    fs.read('/tmp/run/csqtt-client/led.state').catch(function(){return ''})
+    Promise.resolve(uci.get('csqtt-client','main','autostart')==='1'),
+    fs.read('/tmp/run/csqtt-client/led.state').catch(function(){return ''}),
+    fs.read('/tmp/run/csqtt-client/error.json').catch(function(){return '{}'})
    ]);
   });
  },
@@ -105,7 +108,7 @@ return view.extend({
  render:function(data){
   var self=this, state=(data[0]||'stopped').trim(), stats={};
   try{stats=JSON.parse(data[1]||'{}')}catch(e){}
-  var started=Number((data[2]||'0').trim())||0, active=state==='tunnel_up'&&Number(stats.workers||0)>0, isRunning=state!=='stopped', auto=(data[3].stdout||'').trim()==='1', led=ledInfo(data[4]);
+  var started=Number((data[2]||'0').trim())||0, active=state==='tunnel_up'&&Number(stats.workers||0)>0, isRunning=state!=='stopped', auto=data[3]===true, led=ledInfo(data[4]);
   var configured=Number(uci.get('csqtt-client','main','workers')||18), allHashes=hashes();
   var used=Math.min(allHashes.length,Math.ceil(configured/9)), peer=uci.get('csqtt-client','main','peer')||'', server=peer||'Не настроен';
   var turnSource=uci.get('csqtt-client','main','turn_source')||'vk_teams', workspace=turnSource!=='vk_calls';
@@ -114,7 +117,15 @@ return view.extend({
   autoInput.checked=auto;
   autoInput.addEventListener('change',function(ev){
    var el=ev.currentTarget,v=el.checked;el.disabled=true;autoText.textContent=v?'Включён':'Выключен';
-   fs.exec('/usr/sbin/csqttctl',['autostart',v?'on':'off']).then(function(){
+   fs.exec('/usr/sbin/csqttctl',['autostart',v?'on':'off']).then(function(result){
+    if(result.code!==0)throw new Error(result.stderr||'Не удалось сохранить автозапуск.');
+    return fs.exec('/usr/sbin/csqttctl',['autostart','status']);
+   }).then(function(result){
+    if(result.code!==0||(result.stdout||'').trim()!==(v?'1':'0'))throw new Error(result.stderr||'Сохранение автозапуска не подтверждено.');
+    uci.unload('csqtt-client');
+    return uci.load('csqtt-client');
+   }).then(function(){
+    if((uci.get('csqtt-client','main','autostart')==='1')!==v)throw new Error('Настройка автозапуска не сохранилась.');
     ui.addNotification(null,E('p',{},v?'Автозапуск CSQTT включён.':'Автозапуск CSQTT выключен.'),'info');
    }).catch(function(e){el.checked=!v;autoText.textContent=!v?'Включён':'Выключен';ui.addNotification(null,E('p',{},e.message||String(e)),'error')}).finally(function(){el.disabled=false});
   });
@@ -201,15 +212,25 @@ return view.extend({
    root.querySelector('#csqtt-handshake').textContent=handshakeTime(ls.handshake_ms);
    el=root.querySelector('#csqtt-led');el.textContent=indicator.text;el.style.color=indicator.color;
   }
+  var errorBox=E('div',{'class':'alert-message warning','style':'display:none'});
+  root.prepend(errorBox);
+  function paintError(raw){
+   var detail={};try{detail=JSON.parse(raw||'{}')}catch(e){}
+   var descriptions={protocol_mismatch:'Версии протокола клиента и сервера несовместимы. Проверьте версию ядра CSQTT 2.5.3 и сервера.',authentication:'Сервер отклонил авторизацию. Проверьте пароль и привязку клиента в панели сервера.'};
+   errorBox.textContent=descriptions[detail.code]||detail.message||'';
+   errorBox.style.display=errorBox.textContent?'':'none';
+  }
   paintLive(state,stats,started,data[4]);
+  paintError(data[5]);
   poll.add(function(){
    var iface=(uci.get('csqtt-client','main','wg_iface')||'csqtt-tun').replace(/-/g,'_');
    return Promise.all([
     fs.read('/tmp/run/csqtt-client/state').catch(function(){return 'stopped'}),
     fs.read('/tmp/run/csqtt-client/stats.json').catch(function(){return '{}'}),
     fs.read('/tmp/run/csqtt-client/tunnel.started').catch(function(){return '0'}),
-    fs.read('/tmp/run/csqtt-client/led.state').catch(function(){return ''})
-   ]).then(function(r){var live={};try{live=JSON.parse(r[1]||'{}')}catch(e){}paintLive(r[0],live,Number((r[2]||'0').trim())||0,r[3])});
+    fs.read('/tmp/run/csqtt-client/led.state').catch(function(){return ''}),
+    fs.read('/tmp/run/csqtt-client/error.json').catch(function(){return '{}'})
+   ]).then(function(r){var live={};try{live=JSON.parse(r[1]||'{}')}catch(e){}paintLive(r[0],live,Number((r[2]||'0').trim())||0,r[3]);paintError(r[4])});
   },3);
   return root;
  },

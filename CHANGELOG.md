@@ -2,12 +2,14 @@
 
 ## v1.3.0 — 2026-12-25
 
-Пакеты Huasifei: `csqtt-client 2.5.3-r1`, `luci-app-csqtt 1.0-r23`,
-`luci-app-modem-recovery 1.0-r17`.
+Пакеты Huasifei: `csqtt-client 2.5.3-r1`, `luci-app-csqtt 1.0-r25`,
+`luci-app-modem-recovery 1.0-r19`.
 
 ### VK Workspace / VK Teams
 
 - Клиентское ядро обновлено с CSQTT 2.1.14 до 2.5.3.
+- Вобраны исправления автозапуска, `waiting_network`, `error.json`, MBIM-маршрута,
+  LED и контроля TUN из текущей сборки роутера.
 - Добавлен источник TURN **VK Workspace / VK Teams**: гостевая комната и TURN-креды
   получаются автоматически, без VK-аккаунта, VK-хешей и ручной ссылки на звонок.
 - Состояние гостевой комнаты хранится в `/etc/csqtt-client/teams-room.json` и

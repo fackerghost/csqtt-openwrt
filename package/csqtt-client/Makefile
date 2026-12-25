@@ -11,7 +11,7 @@ define Package/csqtt-client
   CATEGORY:=Network
   TITLE:=CSQTT 2.5.3 TURN/TUN client for OpenWrt with VK Workspace
   URL:=https://github.com/fackerghost/csqtt-openwrt
-  DEPENDS:=+kmod-tun +ca-bundle +jsonfilter +libubox
+  DEPENDS:=+libc +libgcc1 +kmod-tun +ca-bundle +jsonfilter +libubox
   PKGARCH:=aarch64_cortex-a53
   USERID:=csqtt=455:csqtt=455
 endef

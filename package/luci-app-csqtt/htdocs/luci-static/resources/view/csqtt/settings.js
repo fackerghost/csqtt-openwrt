@@ -1,6 +1,6 @@
 'use strict';
 'require view'; 'require form'; 'require uci';
-'require csqtt.theme21 as theme';
+'require csqtt.theme25 as theme';
 return view.extend({
  load:function(){return Promise.all([uci.load('network'),uci.load('csqtt-client')]);},
  render: function() {

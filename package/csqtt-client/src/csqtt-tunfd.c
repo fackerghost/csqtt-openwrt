@@ -1,7 +1,11 @@
+#define _GNU_SOURCE
+
 #include <errno.h>
 #include <fcntl.h>
+#include <grp.h>
 #include <linux/if.h>
 #include <linux/if_tun.h>
+#include <pwd.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,6 +24,7 @@ static void fail(const char *what) {
 int main(int argc, char **argv) {
     const char *ifname = argc > 1 ? argv[1] : "csqtt_tun";
     const char *socket_name = argc > 2 ? argv[2] : "csqtt-tun";
+    const char *run_user = argc > 3 ? argv[3] : NULL;
     if (strlen(ifname) >= IFNAMSIZ || strlen(socket_name) + 1 >= sizeof(((struct sockaddr_un *)0)->sun_path)) {
         fprintf(stderr, "csqtt-tunfd: invalid interface or socket name\n");
         return 2;
@@ -33,6 +38,14 @@ int main(int argc, char **argv) {
     memcpy(request.ifr_name, ifname, strlen(ifname));
     if (ioctl(tun, TUNSETIFF, &request) < 0) fail("TUNSETIFF");
 
+    if (run_user) {
+        struct passwd *pw = getpwnam(run_user);
+        if (!pw) fail("getpwnam");
+        if (initgroups(pw->pw_name, pw->pw_gid) < 0) fail("initgroups");
+        if (setgid(pw->pw_gid) < 0) fail("setgid");
+        if (setuid(pw->pw_uid) < 0) fail("setuid");
+    }
+
     int sock = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (sock < 0) fail("socket");
     struct sockaddr_un address;
@@ -44,6 +57,17 @@ int main(int argc, char **argv) {
         if (attempt >= 100) fail("connect abstract socket");
         struct timespec delay = { .tv_sec = 0, .tv_nsec = 100000000 };
         nanosleep(&delay, NULL);
+    }
+
+    if (run_user) {
+        struct ucred peer;
+        socklen_t peer_len = sizeof(peer);
+        if (getsockopt(sock, SOL_SOCKET, SO_PEERCRED, &peer, &peer_len) < 0)
+            fail("getsockopt SO_PEERCRED");
+        if (peer.uid != getuid()) {
+            fprintf(stderr, "csqtt-tunfd: unexpected socket owner\n");
+            return 1;
+        }
     }
 
     char payload = 1;

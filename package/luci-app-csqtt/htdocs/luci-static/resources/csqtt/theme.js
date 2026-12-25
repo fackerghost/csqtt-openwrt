@@ -18,6 +18,6 @@ return baseclass.extend({
   return E('div',Object.assign({'class':'csqtt-card'},attrs||{}),nodes);
  },
  footer: function(){
-  return E('div',{'class':'csqtt-developer'},['CSQTT LuCI v2.1.9-r1 · Разработчик: Jordan_Dias · ',E('a',{'href':'https://t.me/Jordan_Dias','target':'_blank','rel':'noreferrer'},'Telegram разработчика')]);
+  return E('div',{'class':'csqtt-developer'},['CSQTT LuCI v2.5.3 · Разработчик: Jordan_Dias · ',E('a',{'href':'https://t.me/Jordan_Dias','target':'_blank','rel':'noreferrer'},'Telegram разработчика')]);
  }
 });

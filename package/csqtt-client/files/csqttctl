@@ -206,7 +206,8 @@ podkop_enable() { $UCI set csqtt-client.main.podkop_integration=1; $UCI commit c
 podkop_disable() { $UCI set csqtt-client.main.podkop_integration=0; $UCI commit csqtt-client; podkop_proxy || true; wg_route_mode 1 || true; podkop_state disabled; }
 podkop_boot_sync() {
     local enabled state autostart=0 section n=0
-    ls /etc/rc.d/S*csqtt-client >/dev/null 2>&1 && autostart=1
+    # UCI is the persistent user's choice, not a transient process/symlink check.
+    config_load csqtt-client; config_get_bool autostart main autostart 0
     if [ "$autostart" -eq 0 ] && ! pidof csqtt-client >/dev/null 2>&1; then
         $UCI set csqtt-client.main.enabled=0
         $UCI commit csqtt-client
@@ -295,9 +296,30 @@ stop_client() { $UCI set csqtt-client.main.enabled=0; $UCI commit csqtt-client; 
 restart_client() { ensure_wireguard_proto; $UCI set csqtt-client.main.enabled=1; $UCI commit csqtt-client; /etc/init.d/csqtt-client restart; }
 autostart() {
     case "${1:-status}" in
-        on|1) $UCI set csqtt-client.main.autostart=1; $UCI commit csqtt-client; /etc/init.d/csqtt-client enable ;;
-        off|0) $UCI set csqtt-client.main.autostart=0; $UCI commit csqtt-client; /etc/init.d/csqtt-client disable ;;
-        status) [ "$($UCI -q get csqtt-client.main.autostart 2>/dev/null || echo 0)" = 1 ] && echo 1 || echo 0 ;;
+        on|1)
+            /etc/init.d/csqtt-client enable || die 'cannot enable boot service'
+            $UCI set csqtt-client.main.autostart=1
+            $UCI commit csqtt-client
+            sync
+            /etc/init.d/csqtt-client enabled || die 'boot service was not enabled'
+            [ "$($UCI -q get csqtt-client.main.autostart)" = 1 ] || die 'autostart was not saved'
+            logger -t csqtt-client 'Autostart preference saved: enabled'
+            echo 1
+            ;;
+        off|0)
+            /etc/init.d/csqtt-client disable || die 'cannot disable boot service'
+            $UCI set csqtt-client.main.autostart=0
+            $UCI commit csqtt-client
+            sync
+            logger -t csqtt-client 'Autostart preference saved: disabled'
+            echo 0
+            ;;
+        status)
+            if [ "$($UCI -q get csqtt-client.main.autostart 2>/dev/null || echo 0)" = 1 ]; then
+                /etc/init.d/csqtt-client enabled || die 'autostart is saved but boot service is disabled'
+                echo 1
+            else echo 0; fi
+            ;;
         *) die 'autostart on|off|status' ;;
     esac
 }
@@ -326,7 +348,9 @@ reset_server() {
     $UCI set csqtt-client.main.password=''
     $UCI set csqtt-client.main.hashes=''
     $UCI commit csqtt-client
-    rm -f "$RUN/password" "$RUN/credentials.json" "$RUN/captcha.json" "$RUN/tun.conf" "$RUN/stats.json" "$RUN/tunnel.started"
+    rm -f "$RUN/password" "$RUN/credentials.json" "$RUN/captcha.json" "$RUN/tun.conf" "$RUN/stats.json" "$RUN/tunnel.started" \
+        "$RUN/error.json" "$RUN/client.pid" "$RUN/turn.host" \
+        /etc/csqtt-client/teams-room.json /etc/csqtt-client/teams-room.lock
     printf '%s\n' stopped > "$RUN/state"
 }
 case "${1:-}" in
