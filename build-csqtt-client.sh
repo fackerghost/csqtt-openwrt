@@ -23,6 +23,7 @@ export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static"
 # With Zig's musl target that helper fails to resolve libgcc unwind symbols;
 # `libluajit.a` itself is already complete, so make the unused helper link a no-op.
 export TARGET_LD=/bin/true
+export TARGET_STRIP=/bin/true
 
 rustup target add aarch64-unknown-linux-musl
 cargo zigbuild --release --locked --target aarch64-unknown-linux-musl \
